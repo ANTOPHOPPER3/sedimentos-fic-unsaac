@@ -193,6 +193,16 @@
     return out;
   }
   // rellena las celdas de pared con el valor de sus vecinas para que no queden huecos
+  // en las celdas de concreto el relieve se dibuja con el terreno natural (o el fondo excavado, si es más bajo):
+  // muros, barraje y colchón ya se dibujan como sólidos, así el terreno no forma rampas de 'concreto' alrededor de ellos
+  function strOffset(wd) {
+    const off = new Float32Array(wd.N), obs = wd.obras; if (!obs || !obs.length || !obs[0].prev) return off;
+    const P = obs[0].prev.z0, F = wd.domF || 1, NXd = wd.domNx || wd.nx, NYd = wd.domNy || wd.ny;
+    for (let r = 0; r < wd.ny; r++) for (let c = 0; c < wd.nx; c++) { const j = r * wd.nx + c; if (!wd.struct[j] || wd.wall[j]) continue; let sm = 0, n = 0;
+      for (let a = 0; a < F; a++) for (let b = 0; b < F; b++) { const rr = r * F + a, cc = c * F + b; if (rr >= NYd || cc >= NXd) continue; const v = P[rr * NXd + cc]; if (v === v && v < 5e3) { sm += v; n++; } }
+      if (n) off[j] = Math.max(0, wd.z0[j] - sm / n); }
+    return off;
+  }
   function fillWalls(src, wd) {
     const z = Float32Array.from(src), nx = wd.nx, todo = []; for (let i = 0; i < wd.N; i++) if (wd.wall[i]) { z[i] = NaN; todo.push(i); }
     for (let it = 0; it < 60 && todo.length; it++) {
@@ -282,8 +292,8 @@
     TS = new Terrain3D(host);
     const U = Math.max(1, Math.min(8, Math.ceil(340 / Math.max(wd.nx, wd.ny)))), NX = (wd.nx - 1) * U + 1, NY = (wd.ny - 1) * U + 1, N = NX * NY;
     SU = { U, NX, NY, N, z: new Float32Array(N), z0: new Float32Array(N), h: new Float32Array(N), v: new Float32Array(N), st: new Float32Array(N), wall: new Float32Array(N), bank: new Float32Array(N), nz: new Float32Array(N), tmp: new Float32Array(wd.N), wd };
-    upsample(fillWalls(wd.z0, wd), wd.nx, wd.ny, U, SU.z0);
-    for (let i = 0; i < wd.N; i++) SU.tmp[i] = wd.struct[i] ? 1 : 0; upsample(SU.tmp, wd.nx, wd.ny, U, SU.st);
+    SU.off = strOffset(wd); { const zz = fillWalls(wd.z0, wd); for (let i = 0; i < wd.N; i++) zz[i] -= SU.off[i]; upsample(zz, wd.nx, wd.ny, U, SU.z0); }
+    for (let i = 0; i < wd.N; i++) SU.tmp[i] = wd.struct[i] && SU.off[i] < 0.05 ? 1 : 0; upsample(SU.tmp, wd.nx, wd.ny, U, SU.st);
     for (let i = 0; i < wd.N; i++) SU.tmp[i] = wd.wall[i] ? 1 : 0; upsample(SU.tmp, wd.nx, wd.ny, U, SU.wall);
     // altura sobre el talweg de cada sección (ribera alta = vegetación)
     { const alongX = wd.nx >= wd.ny, z0 = fillWalls(wd.z0, wd), bk = new Float32Array(wd.N);
@@ -372,12 +382,14 @@
     if (!TS || !SU) return;
     const { U, N } = SU;
     SU.wd = wd; SU.D = D; SU.sedOn = !!rs.sedOn; SU.running = !!rs.running;
-    upsample(fillWalls(wd.z, wd), wd.nx, wd.ny, U, SU.z);
+    { const zz = fillWalls(wd.z, wd); if (SU.off) for (let i = 0; i < wd.N; i++) zz[i] -= SU.off[i]; upsample(zz, wd.nx, wd.ny, U, SU.z); }
     { const nx = wd.nx, ny = wd.ny, eta = SU.eta || (SU.eta = new Float32Array(wd.N)), ok = SU.ok || (SU.ok = new Uint8Array(wd.N));
       for (let i = 0; i < wd.N; i++) { const hh = D ? D.h[i] : wd.h[i]; ok[i] = !wd.wall[i] && hh > 0.02 ? 1 : 0; eta[i] = ok[i] ? wd.z[i] + hh : NaN; }
       for (let it = 0; it < 3; it++) { const add = []; for (let i = 0; i < wd.N; i++) { if (eta[i] === eta[i]) continue; const r = (i / nx) | 0, c = i - r * nx; let sm = 0, n = 0; for (const j of [c > 0 ? i - 1 : -1, c < nx - 1 ? i + 1 : -1, r > 0 ? i - nx : -1, r < ny - 1 ? i + nx : -1]) if (j >= 0 && eta[j] === eta[j]) { sm += eta[j]; n++; } if (n) add.push([i, sm / n]); } add.forEach(([i, v]) => eta[i] = v); }
       for (let i = 0; i < wd.N; i++) SU.tmp[i] = eta[i] === eta[i] ? eta[i] : wd.z[i] - 5; }
     upsample(SU.tmp, wd.nx, wd.ny, U, SU.h);
+    // máscara mojado/seco de las celdas de cálculo: el agua termina donde termina el cálculo (p. ej., en los muros)
+    SU.wet = SU.wet || new Float32Array(N); for (let i = 0; i < wd.N; i++) SU.tmp[i] = SU.ok[i] ? 1 : 0; upsample(SU.tmp, wd.nx, wd.ny, U, SU.wet);
     for (let i = 0; i < wd.N; i++) SU.tmp[i] = wd.wall[i] ? 0 : (D ? D.v[i] : Math.hypot(wd.ux[i], wd.uy[i])); upsample(SU.tmp, wd.nx, wd.ny, U, SU.v);
     TS.setZ(SU.z);
     const nrm = TS.geo.attributes.normal.array, col = TS.geo.attributes.color.array, dep = SU.dep || (SU.dep = new Float32Array(N));
@@ -409,7 +421,7 @@
     const wp = SU.water.geometry.attributes.position.array, wc = SU.water.geometry.attributes.color.array, tp = TS.geo.attributes.position.array;
     const real = layer === 'real', opaque = layer === 'v' || layer === 'h', aMax = opaque ? 0.95 : layer === 'dz' ? 0.32 : real ? 0.82 : 0.6;
     for (let i = 0; i < N; i++) {
-      const hh = dep[i], t = S.clamp((hh - 0.01) / 0.06, 0, 1); let al = t * t * (3 - 2 * t) * (SU.wall[i] < 0.5 ? 1 : 0);
+      const hh = dep[i], t = S.clamp((hh - 0.01) / 0.06, 0, 1), w = S.clamp((SU.wet[i] - 0.45) / 0.35, 0, 1); let al = t * t * (3 - 2 * t) * w * w * (3 - 2 * w) * (SU.wall[i] < 0.5 ? 1 : 0);
       wp[i * 3] = tp[i * 3]; wp[i * 3 + 2] = tp[i * 3 + 2];
       wp[i * 3 + 1] = hh > 0 ? TS.yOf(SU.h[i]) + 0.04 : (hh > -4 ? Math.min(TS.yOf(SU.h[i]), tp[i * 3 + 1] - 0.05) : tp[i * 3 + 1] - 0.6); // la superficie sigue plana bajo la orilla: borde limpio
       let c;
@@ -425,8 +437,8 @@
     }
     SU.tick = (SU.tick || 0) + 1;
     const { NX, NY } = SU, idx = SU.idx || (SU.idx = new Uint32Array((NX - 1) * (NY - 1) * 6)); let m = 0;
-    const isW = i => dep[i] > 0.005 && SU.wall[i] < 0.5;
-    for (let r = 0; r < NY - 1; r++) for (let c = 0; c < NX - 1; c++) { const a = r * NX + c, b = a + 1, e = a + NX, f = e + 1; if (isW(a) || isW(b) || isW(e) || isW(f)) { idx[m++] = a; idx[m++] = e; idx[m++] = b; idx[m++] = b; idx[m++] = e; idx[m++] = f; } }
+    const isW = i => dep[i] > -0.02 && SU.wet[i] > 0.45 && SU.wall[i] < 0.5;
+    for (let r = 0; r < NY - 1; r++) for (let c = 0; c < NX - 1; c++) { const a = r * NX + c, b = a + 1, e = a + NX, f = e + 1; if (isW(a) && isW(b) && isW(e) && isW(f)) { idx[m++] = a; idx[m++] = e; idx[m++] = b; idx[m++] = b; idx[m++] = e; idx[m++] = f; } }
     SU.water.geometry.setIndex(new THREE.BufferAttribute(idx.slice(0, m), 1));
     SU.water.geometry.attributes.position.needsUpdate = true; SU.water.geometry.attributes.color.needsUpdate = true; SU.water.geometry.computeVertexNormals();
     if (SU.pts) SU.pts.visible = layer !== 'z';

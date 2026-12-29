@@ -49,8 +49,20 @@
       }
       ob.rim = rim; return ob;
     }
-    const F = frame(d, pts[0], pts[1]); ob.F = F;
+    let F = frame(d, pts[0], pts[1]); ob.F = F;
     const zb = bedLevel(d, F); ob.zb = zb;
+    if (type === 'bocatoma') {
+      // empotramiento: los muros se llevan hasta donde la ladera supera su corona (si no, el agua rodea el muro por detrás)
+      const wTop = zb + prm.Hb + prm.Hm, zAt = (r, c) => { const rr = Math.round(r), cc = Math.round(c); if (rr < 0 || cc < 0 || rr >= ny || cc >= nx) return NaN; const i = rr * nx + cc; return d.wall[i] ? 1e9 : d.z0[i]; };
+      const tie = (P, dir) => { let e = 0; const st = d.dx * 0.5;
+        for (; e <= 60; e += st) { const r = P[0] + F.t[0] * dir * e / d.dx, c = P[1] + F.t[1] * dir * e / d.dx, za = zAt(r, c); if (!(za === za)) return { P: [r - F.t[0] * dir * st / d.dx, c - F.t[1] * dir * st / d.dx], e, ok: false };
+          let ok = za >= wTop; for (let q = -prm.Lu; ok && q <= 0; q += Math.max(1, prm.Lu / 4)) { const zq = zAt(r + F.n[0] * q / d.dx, c + F.n[1] * q / d.dx); if (zq === zq && zq < wTop) ok = false; }
+          if (ok) return { P: [r, c], e, ok: true }; }
+        return { P: [P[0] + F.t[0] * dir * 60 / d.dx, P[1] + F.t[1] * dir * 60 / d.dx], e: 60, ok: false }; };
+      const a = tie(pts[0], -1), b = tie(pts[1], 1), n0 = F.n;
+      F = frame(d, a.P, b.P); if (F.n[0] * n0[0] + F.n[1] * n0[1] < 0) F.n = [-F.n[0], -F.n[1]];
+      ob.F = F; ob.ext = [a.e, b.e]; ob.tied = a.ok && b.ok;
+    }
     const box = (padM) => { const pad = padM / d.dx, rs = [F.P0[0], F.P1[0]], cs = [F.P0[1], F.P1[1]]; return [Math.max(0, Math.floor(Math.min(...rs) - pad)), Math.min(ny - 1, Math.ceil(Math.max(...rs) + pad)), Math.max(0, Math.floor(Math.min(...cs) - pad)), Math.min(nx - 1, Math.ceil(Math.max(...cs) + pad))]; };
     if (type === 'muro') {
       const [r0, r1, c0, c1] = box(prm.tm + d.dx);
@@ -79,6 +91,8 @@
       // muros de encauzamiento en los dos extremos
       if (((s >= -tw && s < 0) || (s > F.L && s <= F.L + tw)) && q >= -prm.Lu && q <= Ld + 1) { setStr(d, i, Math.max(d.z0[i], wallTop), nStr); continue; }
       if (s < 0 || s > F.L) continue;
+      // tramo de aproximación entre muros: se excava la ladera hasta el nivel del lecho (con transición hacia aguas arriba)
+      if (q >= -prm.Lu && q < -half) { const fl = zb + 0.1; if (d.z0[i] > fl) { const w = S.clamp((q + prm.Lu) / (0.4 * prm.Lu), 0, 1); d.z0[i] -= (d.z0[i] - fl) * w; } continue; }
       const inGate = s >= gs0 && s <= gs1;
       if (q >= -half && q <= half) setStr(d, i, inGate ? (prm.gate === 'cerrada' ? crest : zb) : crest, nStr);
       else if (q > half && q <= half + Lf) { const x = (q - half) / Lf; setStr(d, i, inGate ? zb - prm.dc * x : crest - (crest - z1) * Math.pow(x, 0.85), nStr); }

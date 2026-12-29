@@ -87,18 +87,24 @@
       }
       const j = r * nx + c;
       if (!n) { o.wall[j] = 1; o.z[j] = 1e4; continue; }
-      if (st * 2 >= n) { o.struct[j] = 1; o.z[j] = zf; o.zfix[j] = zf; } else o.z[j] = zs / n;
+      // muros y crestas delgadas no deben desaparecer al engrosar la grilla: si una celda de concreto sobresale del resto, manda ella
+      const mean = zs / n;
+      if (st * 2 >= n || (st > 0 && zf > mean + 0.25)) { o.struct[j] = 1; o.z[j] = Math.max(zf, mean); o.zfix[j] = o.z[j]; } else o.z[j] = mean;
       o.nman[j] = nm / n;
     }
     o.z0.set(o.z);
     const map = i => { const r = Math.min(ny - 1, Math.floor(((i / d.nx) | 0) / f)), c = Math.min(nx - 1, Math.floor((i % d.nx) / f)); return r * nx + c; };
     o.inflow = [...new Set(d.inflow.map(map))].filter(i => !o.wall[i]);
     o.capt = d.capt >= 0 ? map(d.capt) : -1;
+    // la toma debe caer en una celda de agua: si al engrosar quedó sobre un muro, se pasa a la vecina más baja que no sea concreto
+    if (o.capt >= 0 && o.struct[o.capt]) { let best = -1, bz = Infinity; const r0 = (o.capt / nx) | 0, c0 = o.capt % nx;
+      for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) { const r = r0 + a, c = c0 + b; if (r < 0 || c < 0 || r >= ny || c >= nx) continue; const j = r * nx + c; if (o.struct[j] || o.wall[j]) continue; const zz = o.z[j] + 0.3 * Math.hypot(a, b); if (zz < bz) { bz = zz; best = j; } }
+      if (best >= 0) o.capt = best; }
     o.open = { ...d.open };
     o.profile = d.profile ? d.profile.map(([r, c]) => [Math.min(ny - 1, Math.floor(r / f)), Math.min(nx - 1, Math.floor(c / f))]) : null;
     o.geo = d.geo ? { ...d.geo, px: d.geo.px * f } : null;
     if (d.hInit) { for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) { let sm = 0, n = 0; for (let a = 0; a < f; a++) for (let b = 0; b < f; b++) { const i = (r * f + a) * d.nx + c * f + b; if (!d.wall[i]) { sm += d.hInit[i]; n++; } } o.h[r * nx + c] = n ? sm / n : 0; } }
-    o.obras = d.obras; o.domDx = d.dx; o.domF = f;
+    o.obras = d.obras; o.domDx = d.dx; o.domF = f; o.domNx = d.nx; o.domNy = d.ny;
     o.name = d.name; o.factor = f;
     return o;
   };
@@ -123,7 +129,12 @@
     if (p.mode === 'evento') return p.Qevent;
     return p.Q[M.monthAt(st)];
   };
-  M.monthAt = st => { const p = st.prm, k = Math.min((p.nm || 12) - 1, Math.floor(st.tm / 86400 / (365 / 12))); return ((p.m0 || 0) + k) % 12; };
+  // calendario real: ene 31, feb 28, mar 31… (año no bisiesto)
+  M.ML = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  M.daysOf = (m0, nm) => { let t = 0; for (let k = 0; k < nm; k++) t += M.ML[(m0 + k) % 12]; return t; };
+  M.cal = st => { const p = st.prm, m0 = p.m0 || 0, nm = p.nm || 12, day = st.tm / 86400; let acc = 0;
+    for (let k = 0; k < nm; k++) { const m = (m0 + k) % 12, L = M.ML[m]; if (day < acc + L || k === nm - 1) return { m, k, dom: Math.min(L, Math.floor(day - acc) + 1), day: Math.min(M.daysOf(m0, nm), Math.floor(day) + 1) }; acc += L; } };
+  M.monthAt = st => M.cal(st).m;
 
   M.step = (st) => {
     const d = st.d, p = st.prm, { nx, ny, dx, z, h, qx, qy, wall } = d, hmin = st.hmin;
@@ -284,7 +295,7 @@
     let Qs = 0;
     if (p.sedIn === 'gavrilovic') {
       // G anual (m³/año de sedimento depositado) repartido por mes en proporción a Q²
-      const q2 = p.Q.reduce((s, q) => s + q * q, 0) || 1, m = M.monthAt(st), Qm = p.mode === 'evento' ? p.Qevent : p.Q[m];
+      const q2 = p.Q.reduce((s, q, k) => s + q * q * M.ML[k], 0) / 365 * 12 || 1, m = p.mode === 'evento' ? 0 : M.monthAt(st), Qm = p.mode === 'evento' ? p.Qevent : p.Q[m];
       Qs = p.Gyear * (p.bedFrac ?? 1) / (365 * 86400) * (p.mode === 'evento' ? 1 : 12 * Qm * Qm / q2); // m³/s (solo la fracción de arrastre de fondo)
       // se reparte en la franja de entrada (4 celdas hacia aguas abajo) para no formar un montículo puntual
       if (!d.inBand) { d.inBand = []; d.inflow.forEach(i => { const r = (i / nx) | 0, c = i - r * nx; const sd = c === 0 ? 1 : c === nx - 1 ? -1 : r === 0 ? nx : r === ny - 1 ? -nx : (ux[i] >= 0 ? 1 : -1); for (let k = 0; k < 4; k++) { const j = i + sd * k; if (j >= 0 && j < d.N && !d.wall[j]) d.inBand.push(j); } }); }

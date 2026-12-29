@@ -7,6 +7,7 @@
   const cv = () => $('simCanvas');
   let K = 1, off = null;
 
+  U._readPrm = () => readPrm(); U._setDomain = d => setDomain(d);
   U._dbg = () => sim && ({ tm: sim.tm, steps: sim.steps, dt: sim.dtLast, morfac: sim.prm.morfac, eff: sim.morfacEff, maxdz: sim.prm.maxdz, smooth: sim.prm.smooth, d50: sim.prm.d50, warm: sim.warm, N: sim.d.N });
   U.init = (m, l) => {
     map = m; lyr = l;
@@ -17,7 +18,7 @@
     $('qMonths').innerHTML = M.MONTHS.map((n, i) => `<label class="fld"><span>${n}</span><input id="qm${i}" inputmode="decimal" value="${M.EXAMPLE_Q[i]}"></label>`).join('');
     $('simEx').onclick = () => {
       const d = M.example(), yc = x => Math.round(55 + 7 * Math.sin(2 * Math.PI * x / 200));
-      d.obras = [S.Obras.apply(d, 'bocatoma', { Hb: 1.6, bc: 1.0, Lc: 12, dc: 0.3, bg: 3, gate: 'abierta', side: 'izquierda', Hm: 1.2, Lu: 10, Qt: 2.5 }, [[yc(169) - 20, 169], [yc(169) + 20, 169]])];
+      d.obras = [S.Obras.apply(d, 'bocatoma', { Hb: 1.6, bc: 1.0, Lc: 12, dc: 0.3, bg: 3, gate: 'abierta', side: 'izquierda', Hm: 1.2, Lu: 10, Qt: 2.5 }, [[yc(169) - 16, 169], [yc(169) + 16, 169]])];
       d.z.set(d.z0); setDomain(d); $('qNote').textContent = 'Caudales de ejemplo (m³/s). Reemplázalos por los de tu estación o estudio.'; };
     $('simCrop').onclick = () => {
       const src = S.st.fileGrid || S.st.grid;
@@ -80,7 +81,7 @@
     dom.z.set(dom.z0); dom.h.fill(0); if (dom.hInit) dom.h.set(dom.hInit); dom.qx.fill(0); dom.qy.fill(0); dom.ux.fill(0); dom.uy.fill(0);
     const p = readPrm();
     for (let i = 0; i < dom.N; i++) { dom.nman[i] = dom.struct[i] ? p.nStr : p.nBed; if (dom.struct[i]) dom.zfix[i] = dom.z0[i]; }
-    p.T = p.mode === 'evento' ? p.durH * 3600 : p.nm * 365 / 12 * 86400;
+    p.T = p.mode === 'evento' ? p.durH * 3600 : M.daysOf(p.m0, p.nm) * 86400;
     p.morfac = 1;
     const res = $('simRes').value;
     F = res === 'orig' ? 1 : Math.max(1, p.mode === 'anual' ? Math.round(Math.sqrt(dom.N / 3000)) : Math.ceil(Math.sqrt(dom.N / 40000)));
@@ -134,7 +135,7 @@
       if (obraPts.length < need) { pend = [r0, c0]; draw(); S.toast('Ahora el segundo punto.', 'info', 3000); return; }
       const ob = S.Obras.apply(dom, obra.type, obra.prm, obraPts, p.nStr); (dom.obras = dom.obras || []).push(ob);
       if (obra.type === 'bocatoma' && obra.prm.Qt >= 0) $('qCapt').value = obra.prm.Qt;
-      const nm = S.Obras.TYPES[obra.type].name; obra = null; obraPts = []; pend = null; tool = null; $('sObra').classList.remove('on'); if (S.V3._su && S.V3._su() && S.V3._su().ctl) S.V3._su().ctl.enabled = true;
+      const nm = S.Obras.TYPES[obra.type].name; if (ob.type === 'bocatoma' && ob.tied === false) S.toast('Ojo: a un lado no se encontró ladera más alta que la corona de los muros dentro de 60 m; el agua podría rodear el muro. Ubica el eje donde el cauce esté encajonado.', 'warn', 12000); obra = null; obraPts = []; pend = null; tool = null; $('sObra').classList.remove('on'); if (S.V3._su && S.V3._su() && S.V3._su().ctl) S.V3._su().ctl.enabled = true;
       dom._v = (dom._v || 0) + 1; build(); draw(); charts(); S.toast(`${nm} agregada. Puedes deshacerla con «↶ Deshacer obra».`, 'ok'); return;
     }
     if (tool === 'capt') { dom.capt = r * dom.nx + c; build(); draw(); return; }
@@ -233,9 +234,11 @@
     const wh = [], wv = []; for (let i = 0; i < N; i++) if (h[i] > 0.03) { wh.push(h[i]); wv.push(v[i]); }
     if (wh.length > 10) { wh.sort((a, b) => a - b); wv.sort((a, b) => a - b); const hc = wh[Math.floor(wh.length * 0.99)], vc = wv[Math.floor(wv.length * 0.99)]; for (let i = 0; i < N; i++) { if (h[i] > hc) h[i] = hc; if (v[i] > vc) v[i] = vc; } }
     // dos pasadas de suavizado 3×3 (sin mezclar con las paredes)
-    const blur = A => { const B = new Float32Array(N); for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) { const i = r * nx + c; if (wd.wall[i]) continue; let s = 0, w = 0; for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) { const rr = r + dr, cc = c + dc; if (rr < 0 || cc < 0 || rr >= ny || cc >= nx) continue; const j = rr * nx + cc; if (wd.wall[j]) continue; const k = (dr ? 1 : 2) * (dc ? 1 : 2); s += A[j] * k; w += k; } B[i] = w ? s / w : A[i]; } return B; };
+    const blur = A => { const B = new Float32Array(N); for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) { const i = r * nx + c; if (wd.wall[i]) continue; let s = 0, w = 0; for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) { const rr = r + dr, cc = c + dc; if (rr < 0 || cc < 0 || rr >= ny || cc >= nx) continue; const j = rr * nx + cc; if (wd.wall[j] || h[j] <= 0.03) continue; const k = (dr ? 1 : 2) * (dc ? 1 : 2); s += A[j] * k; w += k; } B[i] = w ? s / w : A[i]; } return B; };
     let hs = blur(blur(h)), vs = blur(blur(v));
     // donde el agua real es profunda se conserva el valor original (el suavizado solo afina la orilla)
+    // el suavizado nunca pone agua donde el cálculo no la tiene (p. ej., detrás de un muro)
+    for (let i = 0; i < N; i++) if (h[i] <= 0.03) { hs[i] = 0; vs[i] = 0; }
     for (let i = 0; i < N; i++) if (h[i] > 0.15) { hs[i] = 0.5 * hs[i] + 0.5 * h[i]; vs[i] = 0.5 * vs[i] + 0.5 * v[i]; }
     return { h: hs, v: vs };
   }
@@ -314,7 +317,7 @@
   function info(layer, r) {
     const p = sim ? sim.prm : readPrm();
     let t = '—';
-    if (sim) { if (sim.warm) t = `Estabilizando el flujo… ${S.fmt(sim.t, 0)} / ${p.warm} s`; else t = p.mode === 'evento' ? `${S.fmt(sim.tm / 3600, 1)} h de ${p.durH} h` : `${M.MONTHS[M.monthAt(sim)]} · día ${S.fmtInt(sim.tm / 86400)} de ${S.fmtInt(p.T / 86400)}`; }
+    if (sim) { if (sim.warm) t = `Estabilizando el flujo… ${S.fmt(sim.t, 0)} / ${p.warm} s`; else t = p.mode === 'evento' ? `${S.fmt(sim.tm / 3600, 1)} h de ${p.durH} h` : (c => `${c.dom} ${M.MONTHS[c.m]} · día ${c.day} de ${S.fmtInt(p.T / 86400)}`)(M.cal(sim)); }
     const v = sim ? M.volumes(sim) : { dep: 0, ero: 0, net: 0 };
     $('sInfo').innerHTML = `<b>${t}</b>Q entrada: ${S.fmt(sim ? sim.Q : NaN, 2)} m³/s${p.Qcapt > 0 && wd.capt >= 0 ? ` · captación: ${S.fmt(sim && sim.Qtaken, 2)} m³/s` : ''}<br>Depósito: ${S.fmtInt(v.dep)} m³ · Erosión: ${S.fmtInt(v.ero)} m³<br>Neto: <b style="display:inline;font-size:15px">${S.fmtInt(v.net)} m³</b>${sim && !sim.warm && sim.morfacEff ? ` · aceleración ×${S.fmtInt(sim.morfacEff)}` : ''}<br><span style="opacity:.75">${S.esc(wd.name)} · ${wd.nx}×${wd.ny} celdas de ${S.fmt(wd.dx, 2)} m</span>`;
     if (layer === 'real') { $('sCb').innerHTML = `<div>Vista realista</div><div style="display:grid;grid-template-columns:14px 1fr;gap:3px 6px;align-items:center;margin-top:4px"><i style="width:14px;height:10px;border-radius:3px;background:linear-gradient(90deg,#78b0ba,#1e5670)"></i>agua (somera → profunda)<i style="width:14px;height:10px;border-radius:3px;background:#f0f6f8"></i>espuma: corriente rápida<i style="width:14px;height:10px;border-radius:3px;background:#ccb27c"></i>sedimento depositado<i style="width:14px;height:10px;border-radius:3px;background:#564a40"></i>socavación<i style="width:14px;height:10px;border-radius:50%;background:#c89a56"></i>granos en movimiento<i style="width:14px;height:10px;border-radius:3px;background:#5c7c3a"></i>ribera con vegetación</div><div style="margin-top:4px;opacity:.85"><span style="color:#2ee67a">■</span> entrada · <span style="color:#ff2d55">●</span> captación</div>`; return; }
@@ -325,7 +328,7 @@
     if (!wd) return;
     const p = sim ? sim.prm : readPrm();
     if (p.mode === 'evento') S.lineChart($('scQ'), [{ name: 'Q', color: '#1f9ed1', pts: [[0, p.Qevent], [p.durH, p.Qevent]] }], { h: Math.max(120, Math.min(260, Math.floor((innerHeight - 110) / 3) - 88)), xlab: 'horas', vline: sim ? sim.tm / 3600 : null, y0zero: true });
-    else { const nm = p.nm || 12, m0 = p.m0 || 0; S.lineChart($('scQ'), [{ name: 'Q', color: '#1f9ed1', pts: Array.from({ length: nm }, (_, k) => p.Q[(m0 + k) % 12]).flatMap((q, i) => [[i * 365 / 12, q], [(i + 1) * 365 / 12, q]]) }], { h: Math.max(120, Math.min(260, Math.floor((innerHeight - 110) / 3) - 88)), xlab: `días desde ${M.MONTHS[m0]}`, vline: sim && !sim.warm ? sim.tm / 86400 : null, y0zero: true }); }
+    else { const nm = p.nm || 12, m0 = p.m0 || 0; S.lineChart($('scQ'), [{ name: 'Q', color: '#1f9ed1', pts: Array.from({ length: nm }, (_, k) => p.Q[(m0 + k) % 12]).flatMap((q, i) => [[M.daysOf(m0, i), q], [M.daysOf(m0, i + 1), q]]) }], { h: Math.max(120, Math.min(260, Math.floor((innerHeight - 110) / 3) - 88)), xlab: `días desde ${M.MONTHS[m0]}`, vline: sim && !sim.warm ? sim.tm / 86400 : null, y0zero: true }); }
     const ser = sim ? sim.series : [];
     const fx = p.mode === 'evento' ? 24 : 1;
     S.lineChart($('scV'), ser.length > 1 ? [{ name: 'Depósito', color: '#b5651d', pts: ser.map(s => [s.t * fx, s.dep]) }, { name: 'Erosión', color: '#2b8cbe', pts: ser.map(s => [s.t * fx, s.ero]) }, { name: 'Neto', color: '#2a1a1d', pts: ser.map(s => [s.t * fx, s.net]), dash: true }] : [{ name: 'Depósito', color: '#b5651d', pts: [[0, 0]] }], { h: Math.max(120, Math.min(260, Math.floor((innerHeight - 110) / 3) - 88)), xlab: p.mode === 'evento' ? 'horas' : 'días', ylab: 'm³', y0zero: true });
