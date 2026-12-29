@@ -411,7 +411,7 @@
     for (let i = 0; i < N; i++) {
       const hh = dep[i], t = S.clamp((hh - 0.01) / 0.06, 0, 1); let al = t * t * (3 - 2 * t) * (SU.wall[i] < 0.5 ? 1 : 0);
       wp[i * 3] = tp[i * 3]; wp[i * 3 + 2] = tp[i * 3 + 2];
-      wp[i * 3 + 1] = hh > 0 ? TS.yOf(SU.h[i]) + 0.04 : tp[i * 3 + 1] - 0.6;
+      wp[i * 3 + 1] = hh > 0 ? TS.yOf(SU.h[i]) + 0.04 : (hh > -4 ? Math.min(TS.yOf(SU.h[i]), tp[i * 3 + 1] - 0.05) : tp[i * 3 + 1] - 0.6); // la superficie sigue plana bajo la orilla: borde limpio
       let c;
       if (layer === 'v') c = S.ramps.vel(SU.v[i] / (rs.vmax || 1));
       else if (layer === 'h') c = S.ramps.depth(Math.max(0, hh) / (rs.hmax || 1));
