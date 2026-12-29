@@ -7,7 +7,7 @@
   const cv = () => $('simCanvas');
   let K = 1, off = null;
 
-  U._readPrm = () => readPrm(); U._setDomain = d => setDomain(d);
+  U._readPrm = () => readPrm(); U._setDomain = d => setDomain(d); U._dom = () => dom;
   U._dbg = () => sim && ({ tm: sim.tm, steps: sim.steps, dt: sim.dtLast, morfac: sim.prm.morfac, eff: sim.morfacEff, maxdz: sim.prm.maxdz, smooth: sim.prm.smooth, d50: sim.prm.d50, warm: sim.warm, N: sim.d.N });
   U.init = (m, l) => {
     map = m; lyr = l;
