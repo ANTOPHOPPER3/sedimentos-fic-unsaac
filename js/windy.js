@@ -33,8 +33,10 @@
 
   /* ---------- datos ---------- */
   async function fetchData() {
-    const b = map.getBounds().pad(0.3);
+    const b = map.getBounds().pad(0.3), MIN = 3.6; // los modelos tienen celdas de 9–25 km: la grilla no debe ser más fina que eso
     let s = Math.max(b.getSouth(), -85), n = Math.min(b.getNorth(), 85), w = b.getWest(), e = b.getEast();
+    if (n - s < MIN) { const c = (n + s) / 2; s = c - MIN / 2; n = c + MIN / 2; }
+    if (e - w < MIN) { const c = (e + w) / 2; w = c - MIN / 2; e = c + MIN / 2; }
     if (e - w > 300) { w = -180; e = 180; }
     const N = 15, dlat = Math.max((n - s) / (N - 1), 0.05), dlon = Math.max((e - w) / (N - 1), 0.05);
     const lats = [], lons = [];
@@ -107,7 +109,9 @@
     }
     view.off.getContext('2d').putImageData(view.img, 0, 0);
     fctx.clearRect(0, 0, view.W, view.H); fctx.globalAlpha = ST.opacity; fctx.imageSmoothingEnabled = true; fctx.imageSmoothingQuality = 'high';
-    fctx.drawImage(view.off, 0, 0, view.gw * view.step, view.gh * view.step); fctx.globalAlpha = 1;
+    const pxPerDeg = view.W / Math.max(1e-6, map.getBounds().getEast() - map.getBounds().getWest()), cellPx = pxPerDeg * Math.min(d.dlat, d.dlon);
+    fctx.filter = `blur(${S.clamp(cellPx * 0.18, 2, 26).toFixed(1)}px)`; // suaviza como Windy
+    fctx.drawImage(view.off, 0, 0, view.gw * view.step, view.gh * view.step); fctx.filter = 'none'; fctx.globalAlpha = 1;
     updateBubble();
   }
   const vec = (x, y) => { const i = Math.round(y / view.step) * view.gw + Math.round(x / view.step); return [view.u[i] || 0, view.v[i] || 0]; };
@@ -204,7 +208,7 @@
     if (!W.active) return; if (fcv) fcv.style.opacity = 1;
     const d = ST.data, b = map.getBounds();
     const inside = d && b.getSouth() >= d.bbox[0] && b.getNorth() <= d.bbox[2] && b.getWest() >= d.bbox[1] && b.getEast() <= d.bbox[3];
-    const tooCoarse = d && (b.getNorth() - b.getSouth()) < (d.bbox[2] - d.bbox[0]) / 5;
+    const tooCoarse = d && (d.bbox[2] - d.bbox[0]) > 6 && (b.getNorth() - b.getSouth()) < (d.bbox[2] - d.bbox[0]) / 5;
     reset();
     if (!inside || tooCoarse) { clearTimeout(fetchTimer); fetchTimer = setTimeout(() => { if (!ST.busy) fetchData(); }, 900); }
   };

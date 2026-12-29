@@ -316,6 +316,10 @@
   const tx = (x, y, t, o = '') => `<text x="${x}" y="${y}" fill="#7a6a6d" font-size="11" ${FT} ${o}>${t}</text>`;
   const tf = v => Math.abs(v) >= 1000 ? Math.round(v).toLocaleString('es-PE') : (+v.toPrecision(4)).toLocaleString('es-PE');
   const mix = (h, w, f) => { const a = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), b = [1, 3, 5].map(i => parseInt(w.slice(i, i + 2), 16)); return '#' + a.map((x, i) => Math.round(x + (b[i] - x) * f).toString(16).padStart(2, '0')).join(''); };
+  const RAMP_P = [[0, '#c7ecf7'], [0.25, '#6cc3e8'], [0.5, '#2f8fd3'], [0.75, '#2852a8'], [1, '#4a2a8f']];
+  const RAMP_E = [[0, '#fde9a8'], [0.4, '#f6c14e'], [0.75, '#e8862a'], [1, '#c2462a']];
+  // degradado vertical en coordenadas del gráfico: el color depende de la altura (como la escala de Windy)
+  const rampGrad = (id, ramp, yBot, yTop) => `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" y1="${yBot}" x2="0" y2="${yTop}">${ramp.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join('')}</linearGradient>`;
   let gid = 0;
   const uid = () => 'g' + (++gid);
   const vgrad = (id, top, bot, o1 = 1, o2 = 1) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}" stop-opacity="${o1}"/><stop offset="1" stop-color="${bot}" stop-opacity="${o2}"/></linearGradient>`;
@@ -338,14 +342,15 @@
     const vals = d.map(a => a[key]), mu = mean(vals), s = sd(vals), lo = o.zero ? 0 : Math.min(...vals) * 0.9;
     const yt = axis(lo, Math.max(...vals, mu + (s || 0)), 5), y0 = yt[0], y1 = yt[yt.length - 1];
     const n = ann.length, bw = (W - m.l - m.r) / n, X = i => m.l + i * bw, Y = v => H - m.b - (v - y0) / (y1 - y0 || 1) * (H - m.t - m.b);
-    const cols = o.colors || [o.color || '#5c7fa3', o.color || '#5c7fa3', o.color || '#5c7fa3'], gids = cols.map(() => uid()), bandId = uid();
+    const cols = o.colors || [o.color || '#5c7fa3', o.color || '#5c7fa3', o.color || '#5c7fa3'], bandId = uid(), vg = uid(), ramp = o.ramp || RAMP_P;
     const fr = open(W, H, m);
-    let g = fr.s.replace('</defs>', cols.map((c, i) => barG(gids[i], c)).join('') + vgrad(bandId, '#5c7fa3', '#5c7fa3', 0.16, 0.05) + '</defs>') + frame(W, H, m, yt, Y, o.ylab);
+    let g = fr.s.replace('</defs>', rampGrad(vg, ramp, Y(y0), Y(y1)) + vgrad(bandId, '#5c7fa3', '#5c7fa3', 0.16, 0.05) + '</defs>') + frame(W, H, m, yt, Y, o.ylab);
     if (isFinite(s)) g += `<rect x="${m.l}" y="${Y(Math.min(mu + s, y1))}" width="${W - m.l - m.r}" height="${Y(Math.max(mu - s, y0)) - Y(Math.min(mu + s, y1))}" fill="url(#${bandId})"/>`;
     ann.forEach((a, i) => {
       const v = a[key]; if (!isFinite(v)) return;
       const z = s ? (v - mu) / s : 0, k = z > 1 ? 2 : z < -1 ? 0 : 1;
-      g += `<rect x="${(X(i) + bw * 0.13).toFixed(1)}" y="${Y(v).toFixed(1)}" width="${(bw * 0.74).toFixed(1)}" height="${(H - m.b - Y(v)).toFixed(1)}" rx="${Math.min(4, bw * 0.25).toFixed(1)}" fill="url(#${gids[k]})" filter="url(#${fr.sh})"><title>${a.y}: ${S.fmt(v, o.dec ?? 0)} ${o.unit || ''}</title></rect>`;
+      g += `<rect x="${(X(i) + bw * 0.13).toFixed(1)}" y="${Y(v).toFixed(1)}" width="${(bw * 0.74).toFixed(1)}" height="${(H - m.b - Y(v)).toFixed(1)}" rx="${Math.min(4, bw * 0.25).toFixed(1)}" fill="url(#${vg})" filter="url(#${fr.sh})"><title>${a.y}: ${S.fmt(v, o.dec ?? 0)} ${o.unit || ''}</title></rect>`;
+      if (o.colors && k !== 1) g += `<circle cx="${(X(i) + bw / 2).toFixed(1)}" cy="${(Y(v) - 6).toFixed(1)}" r="${Math.min(3.6, bw * 0.3).toFixed(1)}" fill="${cols[k]}" stroke="#fff" stroke-width="1"/>`;
     });
     const step = Math.ceil(n / Math.max(1, Math.floor((W - m.l - m.r) / 34)));
     ann.forEach((a, i) => { if (i % step === 0) g += tx(X(i) + bw / 2, H - m.b + 14, a.y, `text-anchor="end" transform="rotate(-45 ${X(i) + bw / 2} ${H - m.b + 14})"`); });
@@ -354,7 +359,7 @@
     if (tr && o.trend !== false) { const ya = ann[0].y, yb = ann[n - 1].y; g += `<line x1="${X(0) + bw / 2}" x2="${X(n - 1) + bw / 2}" y1="${Y(tr.b + tr.sen * ya)}" y2="${Y(tr.b + tr.sen * yb)}" stroke="#2a1a1d" stroke-width="1.6" opacity="0.7"/>`; }
     g += '</svg>';
     const lab = o.lab || ['Bajo media − σ', 'Normal', 'Sobre media + σ'];
-    el.innerHTML = g + leg([...(o.colors ? [[`linear-gradient(${mix(cols[2], '#ffffff', .35)},${cols[2]})`, lab[2]], [`linear-gradient(${mix(cols[1], '#ffffff', .35)},${cols[1]})`, lab[1]], [`linear-gradient(${mix(cols[0], '#ffffff', .35)},${cols[0]})`, lab[0]]] : []), ['#8f2236', 'Media', 'height:3px;vertical-align:3px'], ['#5c7fa333', '±1 desviación estándar'], ...(tr && o.trend !== false ? [['#2a1a1d', 'Tendencia (Sen)', 'height:2px;vertical-align:4px;opacity:.7']] : [])]);
+    el.innerHTML = g + leg([[`linear-gradient(90deg,${ramp.map(r => r[1]).join(',')})`, 'Escala de color según el valor', 'width:34px'], ...(o.colors ? [[cols[2], lab[2], 'border-radius:50%'], [cols[0], lab[0], 'border-radius:50%']] : []), ['#8f2236', 'Media', 'height:3px;vertical-align:3px'], ['#5c7fa333', '±1 desviación estándar'], ...(tr && o.trend !== false ? [['#2a1a1d', 'Tendencia (Sen)', 'height:2px;vertical-align:4px;opacity:.7']] : [])]);
   };
   // líneas por año con área en degradado
   C.annualLines = (el, ann, series, o = {}) => {
@@ -383,7 +388,7 @@
     const tv = mo.T.filter(isFinite), tmin = Math.floor(Math.min(...tv, ...mo.Tn.filter(isFinite)) - 1), tmax = Math.ceil(Math.max(...tv, ...mo.Tx.filter(isFinite)) + 1);
     const bw = (W - m.l - m.r) / 12, Yp = v => H - m.b - v / ymax * (H - m.t - m.b), Yt = v => H - m.b - (v - tmin) / (tmax - tmin || 1) * (H - m.t - m.b), cx = i => m.l + i * bw + bw / 2;
     const gP = uid(), gE = uid(), gT = uid(), fr = open(W, H, m);
-    let g = fr.s.replace('</defs>', vgrad(gP, '#8cc4f2', '#2457a0') + vgrad(gE, '#f8d98a', '#c47e1c') + vgrad(gT, '#e0554a', '#e0554a', 0.22, 0.06) + '</defs>') + frame(W, H, m, yt, Yp);
+    let g = fr.s.replace('</defs>', rampGrad(gP, RAMP_P, Yp(0), Yp(ymax)) + rampGrad(gE, RAMP_E, Yp(0), Yp(ymax)) + vgrad(gT, '#e0554a', '#e0554a', 0.22, 0.06) + '</defs>') + frame(W, H, m, yt, Yp);
     const hasE = mo.ET0.some(isFinite);
     if (mo.Tx.some(isFinite) && mo.Tn.some(isFinite)) g += `<path d="${mo.Tx.map((t, i) => (i ? 'L' : 'M') + cx(i) + ' ' + Yt(t)).join('')}${mo.Tn.map((t, i) => 'L' + cx(11 - i) + ' ' + Yt(mo.Tn[11 - i])).join('')}Z" fill="url(#${gT})"/>`;
     mo.P.forEach((p, i) => {
@@ -396,7 +401,7 @@
     mo.T.forEach((t, i) => g += `<circle cx="${cx(i)}" cy="${Yt(t)}" r="3.4" fill="#fff" stroke="#c0392b" stroke-width="2"><title>${MES[i]}: ${S.fmt(t, 1)} °C</title></circle>`);
     S.niceTicks(tmin, tmax, 5).forEach(v => { if (v >= tmin && v <= tmax) g += tx(W - m.r + 6, Yt(v) + 4, v); });
     g += `<text x="6" y="11" fill="#2457a0" font-size="11" font-weight="700" ${FT}>mm</text><text x="${W - 4}" y="11" text-anchor="end" fill="#c0392b" font-size="11" font-weight="700" ${FT}>°C</text></svg>`;
-    el.innerHTML = g + leg([['linear-gradient(#8cc4f2,#2457a0)', 'Precipitación'], ...(hasE ? [['linear-gradient(#f8d98a,#c47e1c)', 'ET₀ (Penman-Monteith)']] : []), ['#c0392b', 'Temperatura media'], ['#e0554a33', 'Rango Tmín–Tmáx']]);
+    el.innerHTML = g + leg([[`linear-gradient(90deg,${RAMP_P.map(r => r[1]).join(',')})`, 'Precipitación', 'width:30px'], ...(hasE ? [[`linear-gradient(90deg,${RAMP_E.map(r => r[1]).join(',')})`, 'ET₀ (Penman-Monteith)', 'width:30px']] : []), ['#c0392b', 'Temperatura media'], ['#e0554a33', 'Rango Tmín–Tmáx']]);
   };
   // radiación y humedad mensual (dos ejes)
   C.radChart = (el, mo) => {
@@ -467,7 +472,6 @@
     if (box.dataset.k === key && box.firstChild) { if (!has) $('clArea').innerHTML = `Aún no hay cuenca: se analizará el <b>punto central del mapa</b> (${c.lat.toFixed(3)}, ${c.lng.toFixed(3)}). Delimita una cuenca para obtener valores por subcuenca.`; return; }
     box.dataset.k = key;
     box.innerHTML = `
-      <div class="wxcta"><div><b>Viento y lluvia en vivo</b><span>Pronóstico animado hora por hora sobre el mapa, como en Windy (ECMWF, GFS e ICON).</span></div><button class="btn gold" id="wxOpen">Ver en el mapa</button></div>
       <p class="muted small" id="clArea">${has ? `Se analiza la <b>cuenca delimitada</b> (${S.fmt(st.whole.F, 1)} km², ${st.units.length} unidades), con varios puntos de muestreo por subcuenca.` : `Aún no hay cuenca: se analizará el <b>punto central del mapa</b> (${c.lat.toFixed(3)}, ${c.lng.toFixed(3)}). Delimita una cuenca para obtener valores por subcuenca.`}</p>
       <h3><span class="step">1</span> Fuente de datos</h3>
       <div class="seg"><label><input type="radio" name="clSrc" value="power" checked>NASA POWER</label><label><input type="radio" name="clSrc" value="era5">ERA5</label><label><input type="radio" name="clSrc" value="csv">Mi estación</label></div>
@@ -488,7 +492,6 @@
           : 'Sube los datos de una estación del SENAMHI, de PISCO o de tu propio registro. Es la fuente recomendada para una tesis.';
     };
     box.querySelectorAll('input[name=clSrc]').forEach(r => r.onchange = note); note();
-    $('wxOpen').onclick = () => S.Wx && S.Wx.toggle(true);
     $('clTpl').onclick = e => { e.preventDefault(); S.download('plantilla_estacion_mensual.csv', 'ANIO;MES;P;T;TMAX;TMIN;V;HR\n2020;1;120.5;9.8;16.2;3.1;2.4;71\n2020;2;135.2;9.6;15.8;3.4;2.2;76\n', 'text/csv'); };
     const loadCsv = async f => {
       try {
@@ -556,7 +559,7 @@
       ${Object.keys(st.climaRuns || {}).length > 1 ? '<h3>Comparación de fuentes: precipitación anual</h3><div id="clCmp" class="chartbox"></div><p class="fsrc"><b>Fuente:</b> elaboración propia con datos de NASA POWER (NASA Langley Research Center, 2026) y ERA5 (Hersbach et al., 2020; Zippenfenig, 2023).</p><p class="small muted">Las fuentes globales difieren mucho en la sierra. Para la tesis, valida con estaciones del SENAMHI o con PISCO.</p>' : ''}
       <div class="biblio"><h4>Referencias bibliográficas</h4><ol>${[...(c.src === 'power' ? BIB.power : c.src === 'era5' ? BIB.era5 : []), ...(Object.keys(st.climaRuns || {}).length > 1 ? [...BIB.power, ...BIB.era5] : []), BIB.fao, ...BIB.mk, ...(c.pmax ? [BIB.intero] : [])].filter((x, i, a) => a.indexOf(x) === i).sort((a, b) => a.localeCompare(b, 'es')).map(r => `<li>${r.replace(/(https:\/\/\S+)$/, '<a href="$1" target="_blank" rel="noopener">$1</a>')}</li>`).join('')}</ol></div>
       <p class="small muted" style="margin-top:8px">Detalle de la consulta: ${S.esc(c.fuente)}, consultada el ${c.fecha}. ${c.src === 'power' ? 'NASA POWER tiene celdas de unos 55 km y subestima la lluvia en la sierra peruana.' : c.src === 'era5' ? 'ERA5 tiende a sobrestimar la lluvia en los Andes.' : ''} ET₀ calculada con FAO-56 Penman-Monteith (Allen et al., 1998).</p>`;
-    C.annualBars($('clAnnP'), c.annual, 'P', { ylab: 'P anual (mm)', unit: 'mm', zero: true, colors: ['#d08a3c', '#5c8fc4', '#1f4f8f'], lab: ['Año seco (< media − σ)', 'Normal', 'Año húmedo (> media + σ)'] });
+    C.annualBars($('clAnnP'), c.annual, 'P', { ylab: 'P anual (mm)', unit: 'mm', zero: true, colors: ['#e07b24', '#5c8fc4', '#5a2a9a'], lab: ['Año seco (< media − σ)', 'Normal', 'Año húmedo (> media + σ)'] });
     C.annualLines($('clAnnV'), c.annual, [{ k: 'V10', name: 'Viento a 10 m', color: '#3f7cc0', mean: true, area: true }, { k: 'V2', name: 'Viento a 2 m', color: '#2fa4a0', mean: true }], { ylab: 'm/s' });
     if (c.rose) C.roseChart($('clRose'), c.rose);
     C.annualLines($('clAnnT'), c.annual, [{ k: 'Tx', name: 'Máxima', color: '#d9503c' }, { k: 'T', name: 'Media', color: '#8f2236', mean: true }, { k: 'Tn', name: 'Mínima', color: '#3f7cc0' }], { ylab: '°C' });
