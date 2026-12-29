@@ -172,17 +172,20 @@
     if (!wd.inflow.length) { S.toast('Falta la entrada de caudal: usa «↦ Entrada».', 'warn'); return; }
     if (!sim || sim.done) build();
     running = true; $('sPlay').textContent = '❚❚ Pausar'; tool = null; document.querySelectorAll('[data-tool]').forEach(x => x.classList.remove('on'));
-    let lastDraw = 0, lastChart = 0, pace = null;
+    let lastDraw = 0, lastChart = 0, pace = null, win = null, rLow = null;
     const loop = (ts) => {
       if (!running) return; U._frames = (U._frames || 0) + 1;
       const p = sim.prm, t0 = performance.now(), sp = +$('sSpeed').value, n = Math.max(200, sp * 4);
       // ritmo parejo: cada mes (o cada hora de la crecida) dura lo mismo en pantalla, aunque en estiaje el cálculo avance más rápido
-      const dur = sp <= 10 ? 180 : sp <= 40 ? 90 : 40, rate = p.T / dur;
+      const dur = sp <= 10 ? 180 : sp <= 40 ? 90 : 40;
+      // la época de lluvias exige más cálculo: el estiaje no corre más de 1.5 veces lo que se logró en lluvias (ritmo casi parejo todo el año)
+      if (!sim.warm) { if (!win) win = { w: t0, tm: sim.tm, lag: true }; else if (t0 - win.w > 2000) { const r = (sim.tm - win.tm) / ((t0 - win.w) / 1000); if (win.lag && r > 0) rLow = rLow == null ? r : Math.min(rLow, r); win = { w: t0, tm: sim.tm, lag: true }; } }
+      const rate = Math.min(p.T / dur, rLow != null ? 1.5 * rLow : Infinity);
       if (!sim.warm && (!pace || pace.sp !== sp)) pace = { sp, w: t0, tm: sim.tm };
       if (pace && sim.tm < pace.tm + rate * (t0 - pace.w) / 1000 - rate * 0.25) pace = { sp, w: t0 - 250, tm: sim.tm }; // si el cálculo va atrasado no se acumula ventaja (evita saltos después)
       const tmMax = pace ? pace.tm + rate * (t0 - pace.w) / 1000 : Infinity;
       for (let k = 0; k < n; k++) {
-        if (!sim.warm && sim.tm >= tmMax) break;
+        if (!sim.warm && sim.tm >= tmMax) { if (win) win.lag = false; break; }
         const wasWarm = sim.warm;
         M.step(sim); U._steps = (U._steps || 0) + 1;
         if (wasWarm && !sim.warm) p.morfac = p.morfacUser > 0 ? p.morfacUser : (p.mode === 'evento' ? Math.max(1, p.T / (sim.dtLast * 40000)) : 1e5);
