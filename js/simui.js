@@ -89,12 +89,20 @@
     $('simView').hidden = false;
     if (F > 1) S.toast(`Para recorrer el año completo se calcula con celdas de ${S.fmt(wd.dx, 1)} m (${wd.nx}×${wd.ny}). Puedes cambiarlo en «Resolución de cálculo».`, 'info', 8000); tool = null; document.querySelectorAll('[data-tool]').forEach(x => x.classList.remove('on'));
     setupCanvas(); draw(); charts();
+    if (!is3D && window.WebGLRenderingContext) { $('sLayer').value = 'v'; toggle3D(); }
   }
   function setupCanvas() {
-    const c = cv(), bb = c.parentElement.getBoundingClientRect(), st = { width: bb.width - 16, height: bb.height - 16 };
-    K = Math.max(1, Math.min(16, Math.floor(Math.min(st.width / wd.nx, (st.height - 20) / wd.ny)) || 1));
-    c.width = wd.nx * K; c.height = wd.ny * K;
-    const s = Math.min(st.width / c.width, st.height / c.height, 1.0 * Math.max(1, K)); c.style.width = (c.width * Math.min(1, s)) + 'px'; c.style.height = (c.height * Math.min(1, s)) + 'px';
+    const c = cv(), bb = c.parentElement.getBoundingClientRect();
+    if (bb.width < 40 || bb.height < 40) { requestAnimationFrame(() => { setupCanvas(); draw(); }); return; }
+    // ocupa todo el espacio disponible conservando la proporción; resolución interna = tamaño en pantalla × densidad de píxeles
+    let hs = document.querySelector('.shead').offsetHeight || 0;
+    const full = Math.min((bb.width - 24) / wd.nx, (bb.height - 20) / wd.ny), side = (bb.width - wd.nx * full) / 2;
+    const sideW = Math.max($('sInfo').offsetWidth, $('sCb').offsetWidth) + 20;
+    if (side >= sideW) hs = 0; // los paneles caben a los lados: el tramo usa toda la altura
+    c.parentElement.style.paddingTop = (hs ? hs + 4 : 8) + 'px';
+    const sc = Math.min((bb.width - 24) / wd.nx, (bb.height - 20 - hs) / wd.ny), dw = wd.nx * sc, dh = wd.ny * sc, dpr = Math.min(2, window.devicePixelRatio || 1);
+    c.width = Math.max(1, Math.round(dw * dpr)); c.height = Math.max(1, Math.round(dh * dpr)); c.style.width = dw + 'px'; c.style.height = dh + 'px';
+    K = c.width / wd.nx;
     off = document.createElement('canvas'); off.width = wd.nx; off.height = wd.ny;
   }
   function cellOf(e) { const r = cv().getBoundingClientRect(); return [Math.floor((e.clientY - r.top) / r.height * wd.ny), Math.floor((e.clientX - r.left) / r.width * wd.nx)]; }
@@ -122,7 +130,7 @@
   let is3D = false;
   async function toggle3D() {
     if (!wd) return;
-    is3D = !is3D; $('s3d').classList.toggle('on', is3D);
+    is3D = !is3D; $('s3d').classList.toggle('on', is3D); $('s3d').textContent = is3D ? '▦ Vista 2D' : '▲ Vista 3D';
     $('simCanvas').hidden = is3D; $('sim3d').hidden = !is3D;
     if (is3D) {
       try { S.busy('Preparando la vista 3D…'); await S.need('three.min.js'); await S.need('OrbitControls.js'); } catch (e) { S.toast(e.message, 'err'); is3D = false; return; } finally { S.busy(null); }
@@ -162,42 +170,62 @@
   /* ---------- dibujo ---------- */
   let bg = null;
   function makeBg() {
-    // relieve del terreno original a resolución completa (fondo nítido)
-    const { nx, ny, z0 } = dom; bg = document.createElement('canvas'); bg.width = nx; bg.height = ny;
-    const ctx = bg.getContext('2d'), im = ctx.createImageData(nx, ny), px = im.data;
+    // relieve sombreado a alta resolución: la cota se interpola de forma bilineal entre celdas, así el fondo se ve nítido y continuo
+    const { nx, ny, z0 } = dom, Ux = Math.max(1, Math.min(8, Math.ceil((cv().width || nx) / nx))), W = nx * Ux, H = ny * Ux;
+    bg = document.createElement('canvas'); bg.width = W; bg.height = H; bg._U = Ux;
+    const ctx = bg.getContext('2d'), im = ctx.createImageData(W, H), px = im.data;
     let zmin = Infinity, zmax = -Infinity; for (let i = 0; i < dom.N; i++) if (!dom.wall[i]) { if (z0[i] < zmin) zmin = z0[i]; if (z0[i] > zmax) zmax = z0[i]; }
-    for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) {
-      const i = r * nx + c, o = i * 4;
+    const zat = (fx, fy) => { fx = S.clamp(fx, 0, nx - 1.001); fy = S.clamp(fy, 0, ny - 1.001); const c0 = fx | 0, r0 = fy | 0, a = fx - c0, b = fy - r0, i = r0 * nx + c0; return z0[i] * (1 - a) * (1 - b) + z0[i + 1] * a * (1 - b) + z0[i + nx] * (1 - a) * b + z0[i + nx + 1] * a * b; };
+    const d = 1 / Ux, cs = dom.dx / Ux;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const fx = (x + 0.5) / Ux - 0.5, fy = (y + 0.5) / Ux - 0.5, ci = Math.min(nx - 1, Math.max(0, Math.round(fx))), ri = Math.min(ny - 1, Math.max(0, Math.round(fy))), i = ri * nx + ci, o = (y * W + x) * 4;
       if (dom.wall[i]) { px[o] = 40; px[o + 1] = 30; px[o + 2] = 32; px[o + 3] = 255; continue; }
-      const zl = c > 0 ? z0[i - 1] : z0[i], zr = c < nx - 1 ? z0[i + 1] : z0[i], zu = r > 0 ? z0[i - nx] : z0[i], zd = r < ny - 1 ? z0[i + nx] : z0[i];
-      const dzdx = (zr - zl) / (2 * dom.dx) * 3, dzdy = (zd - zu) / (2 * dom.dx) * 3;
-      let hs = (1 - 0.70711 * (dzdx - dzdy)) / Math.sqrt(1 + dzdx * dzdx + dzdy * dzdy); hs = S.clamp(hs * 0.85 + 0.08, 0, 1);
-      let col = S.ramps.terrain(0.15 + 0.55 * (z0[i] - zmin) / (zmax - zmin || 1)); col = mix(col, [214, 206, 190], 0.55).map(x => x * (0.5 + 0.6 * hs));
-      if (dom.struct[i]) col = [228, 230, 232].map(x => x * (0.75 + 0.3 * hs));
+      const zc = zat(fx, fy), dzdx = (zat(fx + d, fy) - zat(fx - d, fy)) / (2 * cs) * 2.5, dzdy = (zat(fx, fy + d) - zat(fx, fy - d)) / (2 * cs) * 2.5;
+      let hs = (1 - 0.70711 * (dzdx - dzdy)) / Math.sqrt(1 + dzdx * dzdx + dzdy * dzdy); hs = S.clamp(hs * 0.85 + 0.1, 0, 1);
+      let col = S.ramps.terrain(0.15 + 0.55 * (zc - zmin) / (zmax - zmin || 1)); col = mix(col, [214, 206, 190], 0.5).map(v => v * (0.52 + 0.58 * hs));
+      if (dom.struct[i]) col = [226, 228, 231].map(v => v * (0.78 + 0.28 * hs));
       px[o] = col[0]; px[o + 1] = col[1]; px[o + 2] = col[2]; px[o + 3] = 255;
     }
     ctx.putImageData(im, 0, 0);
   }
   function draw() {
     if (!wd || !off) return;
-    if (!bg || bg.width !== dom.nx || bg._v !== dom._v) { makeBg(); bg._v = dom._v; }
-    const { nx, ny, z, h, z0 } = wd, ctx = off.getContext('2d'), im = ctx.createImageData(nx, ny), px = im.data;
+    if (!bg || bg._nx !== dom.nx || bg._v !== dom._v || bg._U !== Math.max(1, Math.min(8, Math.ceil(cv().width / dom.nx)))) { makeBg(); bg._v = dom._v; bg._nx = dom.nx; }
+    const { nx, ny, z, h, z0 } = wd, ctx = off.getContext('2d');
     const layer = $('sLayer').value;
-    const cols3 = is3D ? new Uint8Array(wd.N * 3) : null;
     let zmin = Infinity, zmax = -Infinity, hmax = 0.05, vmax = 0.2, dzmax = 0.05;
     for (let i = 0; i < wd.N; i++) { if (wd.wall[i]) continue; if (z[i] < zmin) zmin = z[i]; if (z[i] > zmax) zmax = z[i]; if (h[i] > hmax) hmax = h[i]; const v = Math.hypot(wd.ux[i], wd.uy[i]); if (h[i] > 0.02 && v > vmax) vmax = v; const d = Math.abs(z[i] - z0[i]); if (d > dzmax) dzmax = d; }
-    for (let i = 0; i < wd.N; i++) {
-      const o = i * 4; let col = null, a = 0;
-      if (wd.wall[i]) { px[o + 3] = 0; continue; }
-      if (layer === 'h') { if (h[i] > 0.01) { col = S.ramps.depth(h[i] / hmax); a = 0.82; } }
-      else if (layer === 'v') { if (h[i] > 0.01) { col = S.ramps.vel(Math.hypot(wd.ux[i], wd.uy[i]) / vmax); a = 0.85; } }
-      else if (layer === 'z') { col = S.ramps.terrain((z[i] - zmin) / (zmax - zmin || 1)); a = 0.75; }
-      else { const d = z[i] - z0[i]; if (Math.abs(d) > 0.003) { col = S.ramps.div(0.5 + d / (2 * dzmax)); a = Math.min(0.92, 0.25 + Math.abs(d) / dzmax * 1.4); } else if (h[i] > 0.05) { col = [110, 170, 214]; a = 0.35; } }
-      if (col) { px[o] = col[0]; px[o + 1] = col[1]; px[o + 2] = col[2]; px[o + 3] = 255 * a; } else px[o + 3] = 0;
-      if (is3D) { const base = wd.struct[i] ? [232, 234, 236] : [205, 192, 168]; const c3 = col ? mix(base, col, Math.min(1, a * 1.1)) : base; cols3[i * 3] = c3[0]; cols3[i * 3 + 1] = c3[1]; cols3[i * 3 + 2] = c3[2]; }
+    const colOf = (i, hh, vv, zz, dz) => {
+      const wet = S.clamp((hh - 0.005) / 0.06, 0, 1);
+      if (layer === 'h') return hh > 0.005 ? [S.ramps.depth(hh / hmax), 0.82 * wet] : null;
+      if (layer === 'v') return hh > 0.005 ? [S.ramps.vel(vv / vmax), 0.85 * wet] : null;
+      if (layer === 'z') return [S.ramps.terrain((zz - zmin) / (zmax - zmin || 1)), 0.75];
+      const ad = Math.abs(dz), fd = S.clamp((ad - 0.002) / 0.02, 0, 1);
+      if (ad > 0.002) { const c = S.ramps.div(0.5 + dz / (2 * dzmax)), al = Math.min(0.92, 0.25 + ad / dzmax * 1.4) * fd; return wet > 0 && al < 0.5 ? [mix([110, 170, 214], c, fd), Math.max(al, 0.45 * wet)] : [c, al]; }
+      if (hh > 0.005) return [[110, 170, 214], Math.min(0.55, 0.2 + hh / hmax * 0.5) * wet];
+      return null;
+    };
+    if (is3D) {
+      S.V3.simUpdate(wd, layer, { hmax, vmax, dzmax, zmin, zmax });
+    } else {
+      // capa de resultados a resolución de pantalla, con interpolación bilineal de los valores (no de los colores): bordes suaves y continuos
+      const RW = Math.max(nx, Math.min(cv().width, 1100)), RH = Math.max(ny, Math.round(RW * ny / nx));
+      if (off.width !== RW || off.height !== RH) { off.width = RW; off.height = RH; }
+      const im2 = ctx.createImageData(RW, RH), q = im2.data, sp = new Float32Array(wd.N);
+      for (let i = 0; i < wd.N; i++) sp[i] = Math.hypot(wd.ux[i], wd.uy[i]);
+      for (let y = 0; y < RH; y++) {
+        const fy = S.clamp((y + 0.5) * ny / RH - 0.5, 0, ny - 1.001), r0 = fy | 0, b = fy - r0;
+        for (let xx = 0; xx < RW; xx++) {
+          const fx = S.clamp((xx + 0.5) * nx / RW - 0.5, 0, nx - 1.001), c0 = fx | 0, a = fx - c0, i = r0 * nx + c0, o = (y * RW + xx) * 4;
+          const ni = (b < 0.5 ? r0 : r0 + 1) * nx + (a < 0.5 ? c0 : c0 + 1);
+          const w00 = wd.wall[i] ? 0 : (1 - a) * (1 - b), w10 = wd.wall[i + 1] ? 0 : a * (1 - b), w01 = wd.wall[i + nx] ? 0 : (1 - a) * b, w11 = wd.wall[i + nx + 1] ? 0 : a * b, ws = w00 + w10 + w01 + w11; if (ws < 0.35) { q[o + 3] = 0; continue; }
+          const L = A => (A[i] * w00 + A[i + 1] * w10 + A[i + nx] * w01 + A[i + nx + 1] * w11) / ws;
+          const zz = L(z), hh = L(h), r = colOf(ni, hh, L(sp), zz, zz - L(z0));
+          if (r) { q[o] = r[0][0]; q[o + 1] = r[0][1]; q[o + 2] = r[0][2]; q[o + 3] = 255 * r[1] * Math.min(1, (ws - 0.35) / 0.4); } else q[o + 3] = 0;
+        }
+      }
+      ctx.putImageData(im2, 0, 0);
     }
-    if (is3D) S.V3.simUpdate(wd, i => [cols3[i * 3], cols3[i * 3 + 1], cols3[i * 3 + 2]]);
-    ctx.putImageData(im, 0, 0);
     const c = cv(), x = c.getContext('2d');
     x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
     x.drawImage(bg, 0, 0, c.width, c.height);
@@ -229,16 +257,16 @@
   function charts() {
     if (!wd) return;
     const p = sim ? sim.prm : readPrm();
-    if (p.mode === 'evento') S.lineChart($('scQ'), [{ name: 'Q', color: '#1f9ed1', pts: [[0, p.Qevent], [p.durH, p.Qevent]] }], { h: 130, xlab: 'horas', vline: sim ? sim.tm / 3600 : null, y0zero: true });
-    else { const nm = p.nm || 12, m0 = p.m0 || 0; S.lineChart($('scQ'), [{ name: 'Q', color: '#1f9ed1', pts: Array.from({ length: nm }, (_, k) => p.Q[(m0 + k) % 12]).flatMap((q, i) => [[i * 365 / 12, q], [(i + 1) * 365 / 12, q]]) }], { h: 130, xlab: `días desde ${M.MONTHS[m0]}`, vline: sim && !sim.warm ? sim.tm / 86400 : null, y0zero: true }); }
+    if (p.mode === 'evento') S.lineChart($('scQ'), [{ name: 'Q', color: '#1f9ed1', pts: [[0, p.Qevent], [p.durH, p.Qevent]] }], { h: Math.max(120, Math.min(260, Math.floor((innerHeight - 110) / 3) - 88)), xlab: 'horas', vline: sim ? sim.tm / 3600 : null, y0zero: true });
+    else { const nm = p.nm || 12, m0 = p.m0 || 0; S.lineChart($('scQ'), [{ name: 'Q', color: '#1f9ed1', pts: Array.from({ length: nm }, (_, k) => p.Q[(m0 + k) % 12]).flatMap((q, i) => [[i * 365 / 12, q], [(i + 1) * 365 / 12, q]]) }], { h: Math.max(120, Math.min(260, Math.floor((innerHeight - 110) / 3) - 88)), xlab: `días desde ${M.MONTHS[m0]}`, vline: sim && !sim.warm ? sim.tm / 86400 : null, y0zero: true }); }
     const ser = sim ? sim.series : [];
     const fx = p.mode === 'evento' ? 24 : 1;
-    S.lineChart($('scV'), ser.length > 1 ? [{ name: 'Depósito', color: '#b5651d', pts: ser.map(s => [s.t * fx, s.dep]) }, { name: 'Erosión', color: '#2b8cbe', pts: ser.map(s => [s.t * fx, s.ero]) }, { name: 'Neto', color: '#2a1a1d', pts: ser.map(s => [s.t * fx, s.net]), dash: true }] : [{ name: 'Depósito', color: '#b5651d', pts: [[0, 0]] }], { h: 130, xlab: p.mode === 'evento' ? 'horas' : 'días', ylab: 'm³', y0zero: true });
+    S.lineChart($('scV'), ser.length > 1 ? [{ name: 'Depósito', color: '#b5651d', pts: ser.map(s => [s.t * fx, s.dep]) }, { name: 'Erosión', color: '#2b8cbe', pts: ser.map(s => [s.t * fx, s.ero]) }, { name: 'Neto', color: '#2a1a1d', pts: ser.map(s => [s.t * fx, s.net]), dash: true }] : [{ name: 'Depósito', color: '#b5651d', pts: [[0, 0]] }], { h: Math.max(120, Math.min(260, Math.floor((innerHeight - 110) / 3) - 88)), xlab: p.mode === 'evento' ? 'horas' : 'días', ylab: 'm³', y0zero: true });
     if (wd.profile) {
       const pts = line(wd.profile[0], wd.profile[1]);
       const d = (k) => k * wd.dx * Math.hypot(wd.profile[1][0] - wd.profile[0][0], wd.profile[1][1] - wd.profile[0][1]) / Math.max(1, pts.length - 1);
       const zz = pts.map(([r, c]) => r * wd.nx + c);
-      S.lineChart($('scP'), [{ name: 'Lecho inicial', color: '#9aa8ad', pts: zz.map((i, k) => [d(k), wd.z0[i]]), dash: true }, { name: 'Lecho actual', color: '#8c510a', pts: zz.map((i, k) => [d(k), wd.z[i]]) }, { name: 'Agua', color: '#1f9ed1', pts: zz.map((i, k) => [d(k), wd.h[i] > 0.01 ? wd.z[i] + wd.h[i] : NaN]) }], { h: 130, xlab: 'distancia (m)', ylab: 'cota (m)' });
+      S.lineChart($('scP'), [{ name: 'Lecho inicial', color: '#9aa8ad', pts: zz.map((i, k) => [d(k), wd.z0[i]]), dash: true }, { name: 'Lecho actual', color: '#8c510a', pts: zz.map((i, k) => [d(k), wd.z[i]]) }, { name: 'Agua', color: '#1f9ed1', pts: zz.map((i, k) => [d(k), wd.h[i] > 0.01 ? wd.z[i] + wd.h[i] : NaN]) }], { h: Math.max(120, Math.min(260, Math.floor((innerHeight - 110) / 3) - 88)), xlab: 'distancia (m)', ylab: 'cota (m)' });
     } else $('scP').innerHTML = '<p class="small muted">Traza un perfil con «⟋ Perfil» (dos clics).</p>';
   }
   function toggleRec() {
@@ -254,4 +282,5 @@
     } catch (e) { S.toast('Este navegador no permite grabar video.', 'err'); }
   }
   addEventListener('resize', () => { if (!$('simView').hidden && wd) { setupCanvas(); draw(); } });
+  if (window.ResizeObserver) new ResizeObserver(() => { if (!$('simView').hidden && wd && !is3D) { setupCanvas(); draw(); } }).observe(document.querySelector('.scv'));
 })(window.SED);

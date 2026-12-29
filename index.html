@@ -422,7 +422,10 @@ body.wx-on .coords{display:none}
   <div class="cbar" id="cbar"></div>
 
 <style>
-#simView{position:absolute;inset:0;z-index:1050;background:#1c1214;color:#e9f3f5;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#simView{position:fixed;inset:0;z-index:2000;background:#1c1214;color:#e9f3f5;display:grid;grid-template-rows:auto minmax(0,1fr);grid-template-columns:minmax(0,1fr) 400px}
+#simView>.sbar{grid-column:1/3}
+#simView>.sstage{grid-column:1;grid-row:2}
+#simView>.scharts{grid-column:2;grid-row:2;grid-template-columns:1fr;grid-auto-rows:minmax(0,1fr);overflow:auto;padding:10px;border-left:1px solid #ffffff14}
 #simView[hidden]{display:none}
 .sbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;background:#5c1323}
 .sbar .btn{min-height:36px;background:linear-gradient(180deg,#ffffff22,#ffffff0d);border-color:#ffffff33;color:#fff;font-size:13.5px;box-shadow:none}
@@ -430,20 +433,21 @@ body.wx-on .coords{display:none}
 .sbar .btn.primary{background:linear-gradient(135deg,#f6cf72,#d9a23a 55%,#b47b1c);border-color:#b47b1c;color:#3a1d06}
 .sbar select{background:#ffffff14;color:#fff;border:1px solid #ffffff2a;border-radius:8px;min-height:36px;padding:0 8px}
 .sbar select option{color:#000}
+.sbar{row-gap:6px}#simView .sbar .btn{min-height:34px;padding:0 10px;font-size:13px}#simView .sbar select{min-height:34px}.sblogo{height:34px;filter:drop-shadow(0 1px 3px #0008)}.sbt{color:#fff;font:400 22px 'Alex Brush',cursive;margin:0 10px 0 2px;white-space:nowrap}
 .sbar .sep{width:1px;height:26px;background:#ffffff33;margin:0 4px}
 .sstage{position:relative;min-height:0;display:flex;flex-direction:column;overflow:hidden}
-.shead{display:flex;gap:10px;justify-content:space-between;padding:8px 12px 0;flex-wrap:wrap}
-.scv{flex:1;min-height:0;display:grid;place-items:center;padding:8px}
-#simCanvas{max-width:100%;max-height:100%;image-rendering:pixelated;touch-action:none;cursor:crosshair;box-shadow:0 0 0 1px #ffffff22}
-.sinfo{background:#5c1323e6;border-radius:10px;padding:8px 12px;font-variant-numeric:tabular-nums;font-size:13px;line-height:1.45}
+.shead{position:absolute;left:0;right:0;top:0;z-index:2;display:flex;gap:10px;justify-content:space-between;padding:10px 12px 0;flex-wrap:wrap;pointer-events:none}.shead>*{pointer-events:auto}
+.scv{flex:1;min-height:0;display:grid;place-items:center;padding:8px;background:radial-gradient(ellipse at 50% 40%,#3a2a2e 0%,#1c1214 75%)}
+#simCanvas{max-width:100%;max-height:100%;border-radius:10px;box-shadow:0 10px 30px #0008,0 0 0 1px #ffffff22;touch-action:none;cursor:crosshair}
+.sinfo{max-width:330px;background:#2a0d14cc;backdrop-filter:blur(6px);border:1px solid #ffffff1f;border-radius:12px;padding:8px 12px;font-variant-numeric:tabular-nums;font-size:12.5px;line-height:1.45;box-shadow:0 6px 18px #0006}
 .sinfo b{font:700 22px Montserrat,Inter,sans-serif;display:block}
-.scb{background:#5c1323e6;border-radius:10px;padding:8px 10px;font-size:12px;width:200px}
+.scb{background:#2a0d14cc;backdrop-filter:blur(6px);border:1px solid #ffffff1f;border-radius:12px;padding:8px 10px;font-size:12px;width:210px;box-shadow:0 6px 18px #0006}
 .scb .grad{height:10px;border-radius:5px;margin:4px 0}
 .scb .ends{display:flex;justify-content:space-between;opacity:.8}
 .scharts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:8px 12px 10px;background:#2a1a1d}
-.scharts>div{background:#fff;border-radius:10px;padding:6px 8px;color:var(--ink);min-height:150px}
+.scharts>div{background:#fff;border-radius:10px;padding:6px 8px;color:var(--ink);min-height:132px}
 .scharts h4{margin:0 0 2px;font:600 13px Inter,sans-serif;color:var(--deep)}
-@media(max-width:900px){.scharts{grid-template-columns:1fr}}
+@media(max-width:900px){#simView{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr) auto}#simView>.scharts{grid-column:1;grid-row:3;max-height:40vh;border-left:0}}
 </style>
 <style>
 #v3View{position:absolute;inset:0;z-index:1060;background:radial-gradient(ellipse at 50% 30%,#3b4a57 0%,#1b2229 70%,#11161a 100%);display:grid;grid-template-rows:auto minmax(0,1fr)}
@@ -464,7 +468,7 @@ body.wx-on .coords{display:none}
     <div id="v3Host"><div class="v3n"><i id="v3N"></i></div><div class="v3cap">Arrastra para girar · rueda para acercar · clic derecho para desplazar · Imágenes © Esri, Maxar</div></div>
   </section>
   <section id="simView" hidden>
-    <div class="sbar">
+    <div class="sbar"><img src="img/unsaac.png" alt="" class="sblogo"><img src="img/fic.png" alt="" class="sblogo"><b class="sbt">Simulación de sedimentos</b>
       <button class="btn primary" id="sPlay">▶ Simular</button><button class="btn" id="sReset">↺ Reiniciar</button>
       <select id="sLayer" aria-label="Capa"><option value="dz">Cambio del lecho Δz</option><option value="h">Tirante</option><option value="v">Velocidad</option><option value="z">Cota del lecho</option></select>
       <select id="sSpeed" aria-label="Velocidad"><option value="10">Lento</option><option value="40" selected>Normal</option><option value="120">Rápido</option></select>
@@ -510,18 +514,18 @@ body.wx-on .coords{display:none}
 <script src="vendor/proj4.js"></script>
 <script src="vendor/geotiff.js" defer></script>
 <script src="vendor/delaunator.min.js" defer></script>
-<script src="js/core.js?v=202612291253" defer></script>
-<script src="js/dem.js?v=202612291253" defer></script>
-<script src="js/basin.js?v=202612291253" defer></script>
-<script src="js/epm.js?v=202612291253" defer></script>
-<script src="js/sens.js?v=202612291253" defer></script>
-<script src="js/sim.js?v=202612291253" defer></script>
-<script src="js/report.js?v=202612291253" defer></script>
-<script src="js/method.js?v=202612291253" defer></script>
-<script src="js/clima.js?v=202612291253" defer></script>
-<script src="js/windy.js?v=202612291253" defer></script>
-<script src="js/view3d.js?v=202612291253" defer></script>
-<script src="js/app.js?v=202612291253" defer></script>
-<script src="js/simui.js?v=202612291253" defer></script>
+<script src="js/core.js?v=202612291316" defer></script>
+<script src="js/dem.js?v=202612291316" defer></script>
+<script src="js/basin.js?v=202612291316" defer></script>
+<script src="js/epm.js?v=202612291316" defer></script>
+<script src="js/sens.js?v=202612291316" defer></script>
+<script src="js/sim.js?v=202612291316" defer></script>
+<script src="js/report.js?v=202612291316" defer></script>
+<script src="js/method.js?v=202612291316" defer></script>
+<script src="js/clima.js?v=202612291316" defer></script>
+<script src="js/windy.js?v=202612291316" defer></script>
+<script src="js/view3d.js?v=202612291316" defer></script>
+<script src="js/app.js?v=202612291316" defer></script>
+<script src="js/simui.js?v=202612291316" defer></script>
 </body>
 </html>

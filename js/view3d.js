@@ -179,21 +179,92 @@
 
   /* ---------- vista 3D de la simulación ---------- */
   let TS = null;
+  /* ---------- simulación en 3D con estilo de visor CFD (tipo FLOW-3D) ----------
+     La grilla de cálculo se remuestrea de forma bilineal a una malla fina (unas 320 columnas) para que el lecho
+     y la superficie del agua se vean continuos; el agua se colorea por velocidad (escala arcoíris) o tirante. */
+  let SU = null;
+  const lin = c => Math.pow(c / 255, 2.2);
+  function upsample(A, nx, ny, U, out) {
+    const NX = (nx - 1) * U + 1, NY = (ny - 1) * U + 1;
+    for (let r = 0; r < NY; r++) {
+      const fy = r / U, r0 = Math.min(ny - 2, Math.floor(fy)), b = fy - r0;
+      for (let c = 0; c < NX; c++) { const fx = c / U, c0 = Math.min(nx - 2, Math.floor(fx)), a = fx - c0, i = r0 * nx + c0; out[r * NX + c] = A[i] * (1 - a) * (1 - b) + A[i + 1] * a * (1 - b) + A[i + nx] * (1 - a) * b + A[i + nx + 1] * a * b; }
+    }
+    return out;
+  }
+  // rellena las celdas de pared con el valor de sus vecinas para que no queden huecos
+  function fillWalls(src, wd) {
+    const z = Float32Array.from(src), nx = wd.nx, todo = []; for (let i = 0; i < wd.N; i++) if (wd.wall[i]) { z[i] = NaN; todo.push(i); }
+    for (let it = 0; it < 60 && todo.length; it++) {
+      for (let k = todo.length - 1; k >= 0; k--) { const i = todo[k], r = (i / nx) | 0, c = i % nx; let s = 0, n = 0; for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const rr = r + dr, cc = c + dc; if (rr < 0 || cc < 0 || rr >= wd.ny || cc >= nx) continue; const v = z[rr * nx + cc]; if (v === v) { s += v; n++; } } if (n) { z[i] = s / n; todo.splice(k, 1); } }
+    }
+    for (const i of todo) z[i] = src[i];
+    return z;
+  }
   V.simMount = (host, wd) => {
     if (TS) TS.dispose();
+    host.style.background = 'radial-gradient(ellipse at 50% 35%,#f7f9fb 0%,#d9e0e6 55%,#a7b2bb 100%)';
     TS = new Terrain3D(host);
-    let mn = Infinity, mx = -Infinity; for (let i = 0; i < wd.N; i++) if (!wd.wall[i]) { mn = Math.min(mn, wd.z0[i]); mx = Math.max(mx, wd.z0[i]); }
-    const zz = new Float32Array(wd.z); for (let i = 0; i < wd.N; i++) if (wd.wall[i]) zz[i] = NaN;
+    const U = Math.max(1, Math.min(8, Math.ceil(320 / Math.max(wd.nx, wd.ny)))), NX = (wd.nx - 1) * U + 1, NY = (wd.ny - 1) * U + 1, N = NX * NY;
+    SU = { U, NX, NY, N, z: new Float32Array(N), z0: new Float32Array(N), h: new Float32Array(N), v: new Float32Array(N), st: new Float32Array(N), wall: new Float32Array(N), tmp: new Float32Array(wd.N) };
+    upsample(fillWalls(wd.z0, wd), wd.nx, wd.ny, U, SU.z0);
+    for (let i = 0; i < wd.N; i++) SU.tmp[i] = wd.struct[i] ? 1 : 0; upsample(SU.tmp, wd.nx, wd.ny, U, SU.st);
+    for (let i = 0; i < wd.N; i++) SU.tmp[i] = wd.wall[i] ? 1 : 0; upsample(SU.tmp, wd.nx, wd.ny, U, SU.wall);
+    let mn = Infinity, mx = -Infinity; for (let i = 0; i < N; i++) { mn = Math.min(mn, SU.z0[i]); mx = Math.max(mx, SU.z0[i]); }
     TS.exag = +S.clamp(Math.max(wd.nx, wd.ny) * wd.dx * 0.06 / ((mx - mn) || 1), 1, 6).toFixed(1);
-    TS.build(wd.nx, wd.ny, wd.dx, zz, { colors: true, dist: 0.8 });
+    TS.build(NX, NY, wd.dx / U, Float32Array.from(SU.z0), { colors: true, dist: 0.9 });
+    TS.mat.dispose(); TS.mat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 18, specular: 0x222222, side: THREE.DoubleSide }); TS.mesh.material = TS.mat;
+    TS.skirt.material.color.set(0x8a8f94);
+    // agua con colores por vértice
+    const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3)); g2.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * 3), 3)); g2.setIndex(TS.geo.index);
+    SU.water = new THREE.Mesh(g2, new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.93, shininess: 110, specular: 0xbbbbbb, side: THREE.DoubleSide, depthWrite: true }));
+    TS.scene.add(SU.water);
+    // caja del dominio, como en los visores CFD
+    const W = (NX - 1) * TS.d * TS.k, H = (NY - 1) * TS.d * TS.k, top = (mx - mn) * TS.k * TS.exag * 1.6 + 20, bot = -Math.max(8, (mx - mn) * TS.k * TS.exag * 0.12);
+    const bx = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W, top - bot, H)), new THREE.LineBasicMaterial({ color: 0x5f6b75, transparent: true, opacity: 0.55 }));
+    bx.position.set(0, (top + bot) / 2, 0); TS.scene.add(bx); SU.box = bx;
+    TS.scene.children.filter(o => o.isDirectionalLight).forEach(l => { l.intensity = 1.05; l.position.set(-1.2, 1.1, 0.7); });
+    TS.scene.children.filter(o => o.isHemisphereLight).forEach(l => { l.intensity = 0.5; });
+    TS.exag = Math.max(TS.exag, 2); TS.setZ(TS.z);
     return TS;
   };
-  V.simUpdate = (wd, colorFn) => {
-    if (!TS) return;
-    const zz = TS.z; for (let i = 0; i < wd.N; i++) zz[i] = wd.wall[i] ? NaN : wd.z[i];
-    TS.setZ(zz); TS.setColors(colorFn); TS.setWater(wd.h);
+  V.simUpdate = (wd, layer, rs) => {
+    if (!TS || !SU) return;
+    const { U, N } = SU;
+    upsample(fillWalls(wd.z, wd), wd.nx, wd.ny, U, SU.z);
+    for (let i = 0; i < wd.N; i++) SU.tmp[i] = wd.wall[i] ? 0 : wd.h[i]; upsample(SU.tmp, wd.nx, wd.ny, U, SU.h);
+    for (let i = 0; i < wd.N; i++) SU.tmp[i] = wd.wall[i] ? 0 : Math.hypot(wd.ux[i], wd.uy[i]); upsample(SU.tmp, wd.nx, wd.ny, U, SU.v);
+    TS.setZ(SU.z);
+    // lecho: gris arena como sólido CFD; Δz o cota según la capa
+    const col = TS.geo.attributes.color.array;
+    for (let i = 0; i < N; i++) {
+      let c = [182, 170, 148];
+      if (SU.wall[i] > 0.5) c = [120, 124, 128];
+      else if (SU.st[i] > 0.5) c = [222, 224, 228];
+      else if (layer === 'z') c = S.ramps.terrain((SU.z[i] - rs.zmin) / ((rs.zmax - rs.zmin) || 1));
+      else if (layer === 'dz') { const d = SU.z[i] - SU.z0[i]; if (Math.abs(d) > 0.003) { const k = S.clamp(Math.abs(d) / rs.dzmax * 1.6, 0, 1); const dc = S.ramps.div(0.5 + d / (2 * rs.dzmax)); c = [c[0] + (dc[0] - c[0]) * k, c[1] + (dc[1] - c[1]) * k, c[2] + (dc[2] - c[2]) * k]; } }
+      col[i * 3] = lin(c[0]); col[i * 3 + 1] = lin(c[1]); col[i * 3 + 2] = lin(c[2]);
+    }
+    TS.geo.attributes.color.needsUpdate = true;
+    // superficie del agua
+    const wp = SU.water.geometry.attributes.position.array, wc = SU.water.geometry.attributes.color.array, tp = TS.geo.attributes.position.array;
+    const opaque = layer === 'v' || layer === 'h';
+    SU.water.material.opacity = opaque ? 0.94 : layer === 'dz' ? 0.32 : 0.6;
+    for (let i = 0; i < N; i++) {
+      const hh = SU.h[i], wet = hh > 0.012 && SU.wall[i] < 0.5;
+      wp[i * 3] = tp[i * 3]; wp[i * 3 + 2] = tp[i * 3 + 2];
+      wp[i * 3 + 1] = wet ? TS.yOf(SU.z[i] + hh) + 0.05 : tp[i * 3 + 1] - 0.6; // en la orilla la superficie baja hasta el terreno: borde continuo
+      const c = layer === 'v' ? S.ramps.vel(SU.v[i] / (rs.vmax || 1)) : layer === 'h' ? S.ramps.depth(hh / (rs.hmax || 1)) : [70, 150, 215];
+      wc[i * 3] = lin(c[0]); wc[i * 3 + 1] = lin(c[1]); wc[i * 3 + 2] = lin(c[2]);
+    }
+    // solo se dibujan los triángulos con al menos un vértice mojado (evita parpadeos sobre las riberas secas)
+    const { NX, NY } = SU, idx = SU.idx || (SU.idx = new Uint32Array((NX - 1) * (NY - 1) * 6)); let m = 0;
+    const isW = i => SU.h[i] > 0.012 && SU.wall[i] < 0.5;
+    for (let r = 0; r < NY - 1; r++) for (let c = 0; c < NX - 1; c++) { const a = r * NX + c, b = a + 1, e = a + NX, f = e + 1; if (isW(a) || isW(b) || isW(e) || isW(f)) { idx[m++] = a; idx[m++] = e; idx[m++] = b; idx[m++] = b; idx[m++] = e; idx[m++] = f; } }
+    SU.water.geometry.setIndex(new THREE.BufferAttribute(idx.slice(0, m), 1));
+    SU.water.geometry.attributes.position.needsUpdate = true; SU.water.geometry.attributes.color.needsUpdate = true; SU.water.geometry.computeVertexNormals();
   };
-  V.simUnmount = () => { if (TS) { TS.dispose(); TS = null; } };
+  V.simUnmount = () => { if (TS) { TS.dispose(); TS = null; } SU = null; };
   V.simExag = e => TS && TS.setExag(e);
   V.simShot = () => TS && TS.shot();
 
