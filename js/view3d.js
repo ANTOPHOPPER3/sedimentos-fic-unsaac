@@ -113,6 +113,10 @@
       let X = G.cx(g, c), Y = G.cy(g, r); if (g.kind !== 'merc') { const [la, lo] = G.toLL(g, X, Y); [X, Y] = S.merc.fromLL(la, lo); }
       merc[k * 2] = X; merc[k * 2 + 1] = Y;
     }
+    // seguridad: limpia picos que queden y acota valores absurdos respecto de la cuenca
+    G.despike(z, mx, my, Math.max(40, G.cellSizeM(g) * step * 2));
+    { const lo = st.whole.Hmin - Math.max(300, (st.whole.Hmax - st.whole.Hmin)), hi = st.whole.Hmax + Math.max(400, (st.whole.Hmax - st.whole.Hmin) * 1.5); for (let k = 0; k < z.length; k++) if (z[k] === z[k] && (z[k] < lo || z[k] > hi)) z[k] = NaN;
+      for (let it = 0; it < 50; it++) { let left = 0; for (let k = 0; k < z.length; k++) { if (z[k] === z[k]) continue; const a = (k / mx) | 0, b = k % mx; let sm = 0, n = 0; for (let da = -1; da <= 1; da++) for (let db = -1; db <= 1; db++) { const aa = a + da, bb = b + db; if (aa < 0 || bb < 0 || aa >= my || bb >= mx) continue; const w = z[aa * mx + bb]; if (w === w) { sm += w; n++; } } if (n) z[k] = sm / n; else left++; } if (!left) break; } }
     let mx0 = Infinity, mx1 = -Infinity, my0 = Infinity, my1 = -Infinity; for (let k = 0; k < mx * my; k++) { mx0 = Math.min(mx0, merc[k * 2]); mx1 = Math.max(mx1, merc[k * 2]); my0 = Math.min(my0, merc[k * 2 + 1]); my1 = Math.max(my1, merc[k * 2 + 1]); }
     const box = { mx0, mx1, my0, my1 };
     for (let k = 0; k < mx * my; k++) { uv[k * 2] = (merc[k * 2] - mx0) / (mx1 - mx0); uv[k * 2 + 1] = (merc[k * 2 + 1] - my0) / (my1 - my0); }

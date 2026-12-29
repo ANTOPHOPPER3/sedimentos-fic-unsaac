@@ -124,6 +124,35 @@
     const lr = lat * Math.PI / 180, y = Math.floor((1 - Math.log(Math.tan(lr) + 1 / Math.cos(lr)) / Math.PI) / 2 * n);
     return [x, y];
   };
+  // quita picos y pozos de 1–2 celdas (artefactos del SRTM / Terrain Tiles): celda que sobresale más de `thr` m
+  // por encima del máximo (o por debajo del mínimo) de sus 8 vecinas → se reemplaza por la mediana de las vecinas
+  G.despike = (z, nx, ny, thr = 60, passes = 3) => {
+    let fixed = 0; const nb = new Float32Array(8);
+    for (let p = 0; p < passes; p++) {
+      let n = 0;
+      for (let r = 1; r < ny - 1; r++) for (let c = 1; c < nx - 1; c++) {
+        const i = r * nx + c, v = z[i]; if (v !== v) continue;
+        let k = 0, mx = -Infinity, mn = Infinity;
+        for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) { if (!dr && !dc) continue; const w = z[i + dr * nx + dc]; if (w === w) { nb[k++] = w; if (w > mx) mx = w; if (w < mn) mn = w; } }
+        if (k < 5 || (v - mx <= thr && mn - v <= thr)) continue;
+        const a = Array.from(nb.subarray(0, k)).sort((x, y) => x - y); z[i] = a[k >> 1]; n++;
+      }
+      fixed += n; if (!n) break;
+    }
+    return fixed;
+  };
+  // quita picos y pozos de varias celdas (un píxel malo del SRTM remuestreado a zoom alto ocupa 3×3 o más):
+  // apertura/cierre morfológico con una ventana de ~150 m; si la celda se aleja más de thr del resultado, se corrige
+  G.deblob = (z, nx, ny, res) => {
+    const w = Math.max(3, Math.round(150 / res)) | 1, h = w >> 1, thr = 100 + h * res, N = nx * ny;
+    const filt = (src, op, horiz) => { const out = new Float32Array(N); for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) { let m = op === 'min' ? Infinity : -Infinity; for (let k = -h; k <= h; k++) { const rr = horiz ? r : r + k, cc = horiz ? c + k : c; if (rr < 0 || cc < 0 || rr >= ny || cc >= nx) continue; const v = src[rr * nx + cc]; if (v !== v) continue; if (op === 'min' ? v < m : v > m) m = v; } out[r * nx + c] = isFinite(m) ? m : src[r * nx + c]; } return out; };
+    const open = filt(filt(filt(filt(z, 'min', true), 'min', false), 'max', true), 'max', false);
+    let n = 0; for (let i = 0; i < N; i++) if (z[i] - open[i] > thr) { z[i] = open[i]; n++; }
+    const close = filt(filt(filt(filt(z, 'max', true), 'max', false), 'min', true), 'min', false);
+    for (let i = 0; i < N; i++) if (close[i] - z[i] > thr) { z[i] = close[i]; n++; }
+    if (n) console.info('DEM: celdas anómalas corregidas', n);
+    return n;
+  };
   G.tileRes = z => TWO_PI_R / (256 * 2 ** z);
   G.fromTiles = async (z, tx0, ty0, tx1, ty1, onProg) => {
     const ntx = tx1 - tx0 + 1, nty = ty1 - ty0 + 1, nx = ntx * 256, ny = nty * 256;
@@ -141,6 +170,7 @@
     };
     await Promise.all(Array.from({ length: Math.min(8, jobs.length) }, worker));
     const res = G.tileRes(z);
+    G.despike(zz, nx, ny, Math.max(40, res * 3)); G.deblob(zz, nx, ny, res);
     return { kind: 'merc', nx, ny, res, x0: -Math.PI * R + tx0 * 256 * res, y0: Math.PI * R - ty0 * 256 * res, z: zz, tiles: { z, tx0, ty0, tx1, ty1 },
       name: `SRTM (AWS Terrain Tiles) z${z}`, source: 'srtm' };
   };
