@@ -3,18 +3,27 @@
 (function (S) {
   const M = S.Method = {};
   M.REFS = [
+    'Allen, R. G., Pereira, L. S., Raes, D., & Smith, M. (1998). Crop evapotranspiration: Guidelines for computing crop water requirements (FAO Irrigation and Drainage Paper 56). FAO.',
     'Barnes, R., Lehman, C., & Mulla, D. (2014). Priority-flood: An optimal depression-filling and watershed-labeling algorithm for digital elevation models. Computers & Geosciences, 62, 117–127. https://doi.org/10.1016/j.cageo.2013.04.024',
     'Bates, P. D., Horritt, M. S., & Fewtrell, T. J. (2010). A simple inertial formulation of the shallow water equations for efficient two-dimensional flood inundation modelling. Journal of Hydrology, 387(1–2), 33–45. https://doi.org/10.1016/j.jhydrol.2010.03.027',
     'de Almeida, G. A. M., Bates, P., Freer, J. E., & Souvignet, M. (2012). Improving the stability of a simple formulation of the shallow water equations for 2-D flood modeling. Water Resources Research, 48(5), W05528. https://doi.org/10.1029/2011WR011570',
     'Gavrilović, S. (1988). The use of an empirical method (Erosion Potential Method) for calculating sediment production and transportation in unstudied or torrential streams. En W. R. White (Ed.), International Conference on River Regime (pp. 411–422). Hydraulics Research Limited, Wallingford.',
+    'Gelaro, R., McCarty, W., Suárez, M. J., Todling, R., Molod, A., Takacs, L., ... Zhao, B. (2017). The Modern-Era Retrospective Analysis for Research and Applications, Version 2 (MERRA-2). Journal of Climate, 30(14), 5419–5454. https://doi.org/10.1175/JCLI-D-16-0758.1',
+    'Hersbach, H., Bell, B., Berrisford, P., Hirahara, S., Horányi, A., Muñoz-Sabater, J., ... Thépaut, J.-N. (2020). The ERA5 global reanalysis. Quarterly Journal of the Royal Meteorological Society, 146(730), 1999–2049. https://doi.org/10.1002/qj.3803',
     'Horn, B. K. P. (1981). Hill shading and the reflectance map. Proceedings of the IEEE, 69(1), 14–47. https://doi.org/10.1109/PROC.1981.11918',
+    'Kendall, M. G. (1975). Rank correlation methods (4.ª ed.). Charles Griffin.',
     'Lenhart, T., Eckhardt, K., Fohrer, N., & Frede, H.-G. (2002). Comparison of two different approaches of sensitivity analysis. Physics and Chemistry of the Earth, 27(9–10), 645–654. https://doi.org/10.1016/S1474-7065(02)00049-9',
+    'Mann, H. B. (1945). Nonparametric tests against trend. Econometrica, 13(3), 245–259. https://doi.org/10.2307/1907187',
     'Meyer-Peter, E., & Müller, R. (1948). Formulas for bed-load transport. En Proceedings of the 2nd Meeting of the International Association for Hydraulic Structures Research (pp. 39–64). IAHR.',
+    'NASA Langley Research Center. (2026). POWER Project: Prediction of Worldwide Energy Resources [Base de datos]. https://power.larc.nasa.gov/',
     'O’Callaghan, J. F., & Mark, D. M. (1984). The extraction of drainage networks from digital elevation data. Computer Vision, Graphics, and Image Processing, 28(3), 323–344. https://doi.org/10.1016/S0734-189X(84)80011-0',
+    'Reichle, R. H., Liu, Q., Koster, R. D., Draper, C. S., Mahanama, S. P. P., & Partyka, G. S. (2017). Land surface precipitation in MERRA-2. Journal of Climate, 30(5), 1643–1664. https://doi.org/10.1175/JCLI-D-16-0570.1',
     'Roelvink, J. A. (2006). Coastal morphodynamic evolution techniques. Coastal Engineering, 53(2–3), 277–287. https://doi.org/10.1016/j.coastaleng.2005.10.015',
+    'Sen, P. K. (1968). Estimates of the regression coefficient based on Kendall’s tau. Journal of the American Statistical Association, 63(324), 1379–1389. https://doi.org/10.1080/01621459.1968.10480934',
     'Spalevic, V. (2011). Impact of land use on runoff and soil erosion in Polimlje [Tesis doctoral, Universidad de Belgrado].',
     'Spearman, C. (1904). The proof and measurement of association between two things. The American Journal of Psychology, 15(1), 72–101. https://doi.org/10.2307/1412159',
-    'Strahler, A. N. (1957). Quantitative analysis of watershed geomorphology. Transactions, American Geophysical Union, 38(6), 913–920. https://doi.org/10.1029/TR038i006p00913'
+    'Strahler, A. N. (1957). Quantitative analysis of watershed geomorphology. Transactions, American Geophysical Union, 38(6), 913–920. https://doi.org/10.1029/TR038i006p00913',
+    'Zippenfenig, P. (2023). Open-Meteo.com Weather API [Software]. Zenodo. https://doi.org/10.5281/ZENODO.7970649',
   ];
   M.CREDITS = [
     ['Terreno automático', 'SRTM (NASA/USGS/JPL), distribuido como AWS Terrain Tiles (Mapzen, Amazon Open Data).', 'https://registry.opendata.aws/terrain-tiles/'],
@@ -23,7 +32,9 @@
     ['Mapas base y búsqueda', 'OpenStreetMap y sus colaboradores; Nominatim; Photon (Komoot); OpenTopoMap.', 'https://www.openstreetmap.org/copyright'],
     ['Inspiración de la delimitación con un clic', 'Global Watersheds, de Matthew Heberger (2022).', 'https://mghydro.com/watersheds/'],
     ['Método de Gavrilović como software', 'IntErO, de Velibor Spalevic (Universidad de Montenegro).', ''],
-    ['Clima automático', 'NASA POWER (NASA Langley Research Center), datos mensuales T2M y PRECTOTCORR.', 'https://power.larc.nasa.gov/'],
+    ['Clima automático', 'NASA POWER (NASA Langley Research Center): precipitación, temperatura, viento a 2 y 10 m, radiación solar y humedad, mensuales y diarios.', 'https://power.larc.nasa.gov/'],
+    ['Reanálisis ERA5', 'ERA5 del ECMWF (Copernicus Climate Change Service), servido por Open-Meteo Historical Weather API (CC BY 4.0).', 'https://open-meteo.com/en/docs/historical-weather-api'],
+    ['Pronóstico del tiempo', 'Open-Meteo Forecast API: modelos ECMWF IFS, GFS (NOAA) e ICON (DWD), CC BY 4.0. Visualización inspirada en Windy.com.', 'https://open-meteo.com/'],
     ['Clima de referencia', 'SENAMHI y el producto PISCO (precipitación y temperatura).', 'https://www.senamhi.gob.pe/'],
     ['Modelo 3D', 'three.js; imagen satelital Esri World Imagery.', 'https://threejs.org/'],
     ['Geología', 'INGEMMET, GEOCATMIN.', 'https://geocatmin.ingemmet.gob.pe/geocatmin/'],
@@ -48,8 +59,10 @@
       Ru = √(O · D) / [0.25 · (Lv + 10)] <span class="small muted" style="font-family:Inter,sans-serif;font-weight:400">[O, D y Lv en km]</span><br>G = W · Ru <span class="small muted" style="font-family:Inter,sans-serif;font-weight:400">[m³/año que llegan a la salida]</span></div>
     <p>t₀: temperatura media anual (°C); H: precipitación media anual (mm); Y, Xa, φ: coeficientes de las tablas de Gavrilović (1988). Categorías de Z: I excesiva (&gt; 1.0), II fuerte (0.71–1.0), III media (0.41–0.70), IV débil (0.20–0.40), V muy débil (&lt; 0.20).</p>
     <p>En el <b>cálculo distribuido</b>, cada celda usa su propia pendiente y, si se suben rásteres, su propio H, t₀, Y, Xa o φ: Wᵢ = Tᵢ·Hᵢ·π·Zᵢ^1.5·Aᵢ, y W es la suma de las celdas.</p>
-    <h3>Clima automático</h3>
-    <p>La temperatura (T2M) y la precipitación corregida (PRECTOTCORR) mensuales se descargan de <b>NASA POWER</b>, en puntos repartidos en cada subcuenca (una celda de NASA POWER mide 0.5° × 0.625°). Se promedian los años elegidos y la temperatura se lleva a la altitud media de la unidad con el gradiente configurado (−6.5 °C/km por defecto). Es una estimación regional: para una tesis conviene contrastarla con PISCO o con las estaciones del SENAMHI.</p>
+    <h3>Clima e hidrología</h3>
+    <p>La pestaña <b>Clima</b> descarga, para cada subcuenca, la precipitación, la temperatura media, máxima y mínima, el viento a 2 m y a 10 m con su dirección, la radiación solar y la humedad relativa, mes a mes, desde <b>NASA POWER</b> (desde 1981), <b>ERA5</b> (desde 1950, por Open-Meteo) o una <b>serie de estación</b> subida en CSV (SENAMHI, PISCO). La temperatura se corrige a la altitud media de cada unidad con el gradiente configurado y los valores de la cuenca se ponderan por área. La evapotranspiración de referencia se calcula con <b>FAO-56 Penman-Monteith</b> (Allen et al., 1998). Las tendencias de las series anuales se estiman con la pendiente de <b>Sen</b> (1968) y la prueba de <b>Mann-Kendall</b> (Mann, 1945; Kendall, 1975). Los años húmedos y secos son los que se alejan más de una desviación estándar de la media. La rosa de vientos usa la serie diaria de velocidad y dirección a 10 m.</p>
+    <p>El botón <b>Viento y lluvia</b> del mapa muestra el pronóstico hora por hora (un día atrás y seis adelante) con partículas de viento animadas y un campo de color de velocidad del viento, lluvia o temperatura, interpolado de una grilla de 15 × 15 puntos sobre la vista del mapa.</p>
+    <p class="note">NASA POWER suele subestimar la lluvia en la sierra peruana y ERA5 suele sobrestimarla. Para una tesis, contrasta siempre con estaciones del SENAMHI o con PISCO.</p>
     <h3>4. Sensibilidad y correlación</h3>
     <p>Se varía un parámetro a la vez (±10, ±20, ±30 %) y se calcula el índice IS = (ΔG/G)/(ΔP/P), clasificado según Lenhart et al. (2002). Entre subcuencas se calcula la correlación por rangos de <b>Spearman</b> (1904) con su valor p aproximado.</p>
     <h3>5. Simulación 2D básica</h3>

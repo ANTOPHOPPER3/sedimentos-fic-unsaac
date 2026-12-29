@@ -27,7 +27,7 @@ code{overflow-wrap:anywhere;background:#f5eeef;padding:1px 4px;border-radius:4px
 </head>
 <body>
 <style>
-.app{display:grid;grid-template-columns:470px minmax(0,1fr);grid-template-rows:112px minmax(0,1fr) auto;height:100vh}
+.app{display:grid;grid-template-columns:500px minmax(0,1fr);grid-template-rows:112px minmax(0,1fr) auto;height:100vh}
 .top{grid-column:1/3;position:relative;overflow:hidden;display:flex;align-items:center;gap:16px;padding:0 18px;background:#9b1b30;color:#fff;z-index:1001;box-shadow:0 2px 12px #0004;border-bottom:3px solid var(--acc)}
 .top>*{position:relative;z-index:1}
 .hero{position:absolute!important;inset:0;z-index:0!important}
@@ -81,9 +81,9 @@ code{overflow-wrap:anywhere;background:#f5eeef;padding:1px 4px;border-radius:4px
 
 <style>
 .panel{background:var(--card);display:flex;flex-direction:column;border-right:1px solid var(--line);z-index:1000;min-height:0}
-.tabs{display:grid;grid-template-columns:repeat(7,1fr);background:linear-gradient(180deg,#7a1b2f,#5c1323);flex:none}
-.tabs button{border:0;background:none;color:#f1d9dd;padding:8px 1px 7px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:600;border-bottom:3px solid transparent;overflow:hidden}
-.tabs b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tabs{display:grid;grid-template-columns:repeat(8,1fr);background:linear-gradient(180deg,#7a1b2f,#5c1323);flex:none}
+.tabs button{border:0;background:none;color:#f1d9dd;padding:8px 1px 7px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;letter-spacing:-.01em;font-weight:600;border-bottom:3px solid transparent;overflow:hidden}
+.tabs b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.2px}
 .tabs button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8}
 .tabs button.on{color:#fff;border-bottom-color:var(--acc);background:#ffffff1a}
 .tabs button:focus-visible{outline:2px solid #fff;outline-offset:-2px}
@@ -169,6 +169,7 @@ details summary{cursor:pointer;font-weight:600;color:var(--deep)}
   <nav class="tabs" role="tablist">
     <button data-tab="terreno" class="on"><svg viewBox="0 0 24 24"><path d="M3 19l6-10 4 6 3-4 5 8z"/><circle cx="17" cy="6" r="2"/></svg><b>Terreno</b></button>
     <button data-tab="cuenca"><svg viewBox="0 0 24 24"><path d="M12 3c4 3 7 6 7 10a7 7 0 01-14 0c0-4 3-7 7-10z"/><path d="M12 9v8M9 13l3 4 3-4"/></svg><b>Cuenca</b></button>
+    <button data-tab="clima"><svg viewBox="0 0 24 24"><path d="M7 15a4 4 0 010-8 5 5 0 019.6 1.4A3.5 3.5 0 0117 15z"/><path d="M8 18l-1 2M12 18l-1 2M16 18l-1 2"/></svg><b>Clima</b></button>
     <button data-tab="epm"><svg viewBox="0 0 24 24"><path d="M4 20h16M6 16l3-5 3 3 4-7 2 3"/></svg><b>Gavrilović</b></button>
     <button data-tab="sens"><svg viewBox="0 0 24 24"><path d="M4 6h10M4 12h16M4 18h7"/><circle cx="17" cy="6" r="2"/><circle cx="14" cy="18" r="2"/></svg><b>Sensibilidad</b></button>
     <button data-tab="sim"><svg viewBox="0 0 24 24"><path d="M3 15c3-3 5 3 9 0s6 3 9 0M3 10c3-3 5 3 9 0s6 3 9 0"/></svg><b>Simulación</b></button>
@@ -229,6 +230,13 @@ details summary{cursor:pointer;font-weight:600;color:var(--deep)}
       <div class="row"><button class="btn primary" id="dlKMZ">KMZ (Google Earth)</button><button class="btn" id="dlGeo">GeoJSON (QGIS)</button><button class="btn" id="dlCSV">Parámetros CSV</button></div>
       <p class="small muted" id="demCredit"></p>
     </div>
+  </section>
+
+  <!-- CLIMA -->
+  <section class="pane" id="p-clima">
+    <h2>Clima e hidrología</h2>
+    <p class="muted">Precipitación, temperatura, vientos, radiación solar, humedad y evapotranspiración, año por año y mes a mes, para la cuenca o cualquier punto del mapa.</p>
+    <div id="climaPane"></div>
   </section>
 
   <!-- 3 GAVRILOVIC -->
@@ -314,8 +322,8 @@ details summary{cursor:pointer;font-weight:600;color:var(--deep)}
     <h2>Reportes</h2>
     <p class="muted">Incluyen entradas, resultados, fuentes y créditos. Se generan en tu navegador.</p>
     <div class="links">
-      <a href="#" id="repXLS"><b>Libro Excel (.xlsx)</b><span>Parámetros, Gavrilović, sensibilidad, Spearman y simulación</span></a>
-      <a href="#" id="repPDF"><b>Informe PDF</b><span>Mapa de la cuenca, tablas, gráficos y referencias</span></a>
+      <a href="#" id="repXLS"><b>Libro Excel (.xlsx)</b><span>Parámetros, clima (registro anual y mensual), Gavrilović, sensibilidad, Spearman y simulación</span></a>
+      <a href="#" id="repPDF"><b>Informe PDF</b><span>Mapa de la cuenca, clima e hidrología, tablas, gráficos y referencias</span></a>
       <a href="#" id="repKMZ"><b>Cuenca en KMZ</b><span>Para Google Earth</span></a>
     </div>
     <h3>Proyecto</h3>
@@ -353,12 +361,54 @@ details summary{cursor:pointer;font-weight:600;color:var(--deep)}
 .leaflet-tooltip.ulbl{background:#ffffffe6;color:#5c1323;border:0;border-radius:12px;font:800 13px Montserrat,Inter,sans-serif;padding:2px 8px;box-shadow:0 1px 4px #0005}
 .leaflet-tooltip.ulbl::before{display:none}
 </style>
+<style>
+.wxsw button{display:flex;align-items:center;gap:6px}
+.chartbox{background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px 8px 4px;box-shadow:0 2px 10px #5c13230f}
+.fsrc{font-size:11.5px;color:var(--mut);margin:5px 2px 4px!important;line-height:1.4;border-left:3px solid var(--acc);padding-left:8px}
+.fsrc b{color:var(--deep)}
+.biblio{margin-top:18px;background:linear-gradient(180deg,#fbf5f6,#fff);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
+.biblio h4{margin:2px 0 6px;font:700 15px Montserrat,Inter,sans-serif;color:var(--deep)}
+.biblio ol{margin:0;padding-left:18px;font-size:12px;line-height:1.5}.biblio li{margin:4px 0;padding-left:2px;text-indent:0}.biblio a{word-break:break-all}
+.wxcta{display:flex;align-items:center;gap:12px;justify-content:space-between;padding:12px 14px;margin:10px 0 6px;border-radius:14px;color:#fff;background:linear-gradient(120deg,#3c64b0 0%,#3d91c2 35%,#5fb655 70%,#e48c35 100%);box-shadow:0 6px 18px #3c64b040}
+.wxcta div{display:flex;flex-direction:column;gap:2px}.wxcta b{font:700 16px Montserrat,Inter,sans-serif;text-shadow:0 1px 3px #0005}.wxcta span{font-size:12.5px;opacity:.95;text-shadow:0 1px 2px #0005}
+.wxcta .btn{flex:none}
+#wxUI[hidden]{display:none}
+.wxp{position:absolute;left:12px;top:12px;z-index:950;width:262px;background:#1d1a24e6;color:#eef;border-radius:14px;box-shadow:0 8px 26px #0006;padding:10px 12px;font-size:13px;backdrop-filter:blur(6px)}
+.wxh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.wxh b{font:700 15px Montserrat,Inter,sans-serif}
+.wxh button{border:0;background:#ffffff1a;color:#fff;width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:17px;line-height:1}
+.wxl{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-bottom:8px}
+.wxl button{border:1px solid #ffffff2a;background:#ffffff12;color:#fff;border-radius:8px;padding:6px 2px;font-weight:600;font-size:12px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wxl button.on{background:linear-gradient(135deg,#f6cf72,#d9a23a);color:#3a1d06;border-color:#d9a23a}
+.wxr{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:5px 0}
+.wxr select{background:#ffffff14;color:#fff;border:1px solid #ffffff2a;border-radius:7px;padding:3px 6px;max-width:140px}.wxr select option{color:#000}
+.wxr input[type=range]{width:120px;accent-color:#d9a23a}
+.wxs{font-size:11px;opacity:.75;margin-top:6px;line-height:1.35}
+.wxleg{position:absolute;right:62px;bottom:76px;z-index:950;display:flex;align-items:center;gap:6px;background:#1d1a24d9;color:#fff;border-radius:10px;padding:5px 8px 5px 10px;cursor:pointer;box-shadow:0 4px 14px #0005}
+.wxleg .u{font-weight:700;font-size:12px;min-width:30px}
+.wxleg .g{position:relative;width:240px;height:18px;border-radius:9px}
+.wxleg .g i{position:absolute;top:1px;transform:translateX(-50%);font:600 11px/16px Inter,sans-serif;font-style:normal;color:#fff;text-shadow:0 0 3px #000,0 0 2px #000}
+.wxleg .g i:first-child{transform:none;left:4px!important}.wxleg .g i:last-child{transform:translateX(-100%)}
+.wxt{position:absolute;left:12px;right:62px;bottom:26px;z-index:950;display:flex;align-items:center;gap:10px;background:#1d1a24d9;border-radius:12px;padding:6px 14px 6px 6px;box-shadow:0 4px 14px #0005}
+.wxt>button{flex:none;width:38px;height:38px;border-radius:50%;border:0;cursor:pointer;background:linear-gradient(135deg,#f6cf72,#d9a23a 55%,#b47b1c);color:#3a1d06;font-weight:800;font-size:14px}
+.wxtr{position:relative;flex:1;height:38px}
+.wxtr input{position:absolute;left:0;right:0;bottom:2px;width:100%;accent-color:#d9a23a;margin:0}
+#wxDays{position:absolute;inset:0 0 auto 0;height:16px}
+#wxDays span{position:absolute;top:0;font-size:11px;color:#f1e6c8;white-space:nowrap;border-left:1px solid #ffffff55;padding-left:4px;text-transform:capitalize}
+#wxDays em{position:absolute;top:14px;width:2px;height:10px;background:#ff5d5d;border-radius:1px}
+.wxb{position:absolute;top:-30px;transform:translateX(-50%);background:linear-gradient(135deg,#f6cf72,#d9a23a);color:#3a1d06;font:700 12px Inter,sans-serif;padding:3px 9px;border-radius:7px;white-space:nowrap;box-shadow:0 2px 8px #0005;pointer-events:none;text-transform:capitalize}
+.wxb::after{content:'';position:absolute;left:50%;bottom:-5px;transform:translateX(-50%);border:5px solid transparent;border-bottom:0;border-top-color:#d9a23a}
+body.wx-on .cbar{display:none!important}
+body.wx-on .coords{display:none}
+.wxpop .leaflet-popup-content{font-size:13px;line-height:1.5}
+@media(max-width:700px){.wxp{width:200px;top:10px}.wxleg{right:12px;bottom:80px}.wxleg .g{width:170px}.wxt{right:12px}}
+</style>
 <main id="mapwrap">
   <div id="map"></div>
   <div class="coords" id="coords">Mueve el cursor sobre el mapa</div>
   <div class="hint" id="hint"></div>
   <div class="mapctl">
     <div class="lyr" id="baseSw"><button data-b="sat" class="on">Satélite</button><button data-b="topo">Topográfico</button><button data-b="osm">Calles</button></div>
+    <div class="lyr wxsw"><button id="wxBtn" title="Viento, lluvia y temperatura en vivo"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8h11a3 3 0 10-3-3M3 12h15a3 3 0 11-3 3M3 16h7"/></svg> Viento y lluvia</button></div>
     <div class="ovl" id="ovl" hidden></div>
   </div>
   <div class="cbar" id="cbar"></div>
@@ -461,6 +511,7 @@ details summary{cursor:pointer;font-weight:600;color:var(--deep)}
 <script src="js/report.js" defer></script>
 <script src="js/method.js" defer></script>
 <script src="js/clima.js" defer></script>
+<script src="js/windy.js" defer></script>
 <script src="js/view3d.js" defer></script>
 <script src="js/app.js" defer></script>
 <script src="js/simui.js" defer></script>

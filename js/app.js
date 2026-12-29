@@ -56,13 +56,14 @@
   }
 
   /* =============== pestañas =============== */
-  const TABS = ['terreno', 'cuenca', 'epm', 'sens', 'sim', 'rep', 'met'];
+  const TABS = ['terreno', 'cuenca', 'clima', 'epm', 'sens', 'sim', 'rep', 'met'];
   function showTab(t) {
     if (!TABS.includes(t)) t = 'terreno';
     document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
     document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'p-' + t));
     if (location.hash.slice(1) !== t) history.replaceState(null, '', '#' + t);
     if (t === 'met') S.Method.render($('p-met'));
+    if (t === 'clima') { S.Clima.render(st); if (!S.Wx.userClosed) setTimeout(() => S.Wx.toggle(true), 120); }
     setTimeout(() => map && map.invalidateSize(), 50);
   }
   S.showTab = showTab;
@@ -251,6 +252,7 @@
   /* =============== subcuencas =============== */
   function relabel(first) {
     const g = st.grid;
+    st.clima = null; st.climaRuns = {}; // el clima por subcuenca depende de las unidades: se vuelve a calcular
     st.labels = B.label(g, st.mask, st.outlets);
     // quitar salidas sin celdas
     const cnt = new Map(); for (let i = 0; i < st.labels.length; i++) if (st.labels[i]) cnt.set(st.labels[i], (cnt.get(st.labels[i]) || 0) + 1);
@@ -377,7 +379,7 @@
     $('inTab').querySelectorAll('input').forEach(i => i.onchange = () => { st.units[+i.dataset.k].inp[i.dataset.f] = S.num(i.value); });
     $('inTab').querySelectorAll('[data-a]').forEach(b => b.onclick = () => assistant(+b.dataset.k, b.dataset.a));
     renderLayers();
-    S.Clima && S.Clima.render(st);
+    S.Clima && S.Clima.renderMini(st);
     if (st.units.some(u => u.r)) renderEPMRes();
   }
   async function assistant(k, key) {
@@ -538,6 +540,7 @@
     const cfg = await loadCfg();
     initMap(cfg); initSearch();
     document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+    $('wxBtn').onclick = () => S.Wx.toggle();
     addEventListener('hashchange', () => showTab(location.hash.slice(1)));
     showTab(location.hash.slice(1) || 'terreno');
     $('inCRS').innerHTML = Object.keys(S.CRS).filter(k => k !== 'GEO').map(k => `<option value="${k}" ${k === 'WGS84-19S' ? 'selected' : ''}>${S.CRS_NAMES[k]}</option>`).join('');

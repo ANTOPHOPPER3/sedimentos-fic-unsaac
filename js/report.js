@@ -81,7 +81,21 @@
       ...st.units.map(u => { const [la, lo] = G.cellLL(st.grid, u.cell); return [u.name, u.code, u.p.F, u.p.O, u.p.Lv, u.p.Hmin, u.p.Hmax, u.p.Hsr, u.p.D, u.p.Isr, u.p.Kc, u.p.Dd, la, lo]; })], [16, 8, 10, 10, 10, 10, 10, 10, 10, 10, 8, 10, 12, 12]);
     add('Gavrilović', [['Unidad', 't0 (°C)', 'H (mm)', 'Y', 'Xa', 'φ', 'Isr', 'T', 'Z', 'Categoría', 'W (m³/año)', 'Ru', 'G (m³/año)', 'G/km² (m³/km²/año)'],
       ...st.units.map(u => [u.name, u.inp.t0, u.inp.H, u.inp.Y, u.inp.Xa, u.inp.phi, u.p.Isr, u.r?.T, u.r?.Z, u.r ? u.r.cat.join(' ') : 'sin datos', u.r?.W, u.r?.Ru, u.r?.G, u.r?.Gk])], [16, 8, 8, 6, 6, 6, 8, 8, 8, 14, 14, 8, 14, 14]);
-    if (st.clima) { const c = st.clima; add('Clima', [['Fuente', c.fuente], ['Período', c.y0 + '–' + c.y1], ['Gradiente de temperatura (°C/km)', c.grad], ['Consulta', c.fecha], [], ['Unidad', 't0 corregido (°C)', 'H (mm/año)', 'Puntos', 'Altitud media de la unidad (m)', 'Altitud de la celda NASA (m)'], ...st.units.map((u, k) => { const x = c.units[k] || {}; return [u.name, x.t0, x.H, x.n, u.p.Hsr, x.elev]; }), [], ['Mes', 'T media (°C)', 'P (mm)'], ...['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Set', 'Oct', 'Nov', 'Dic'].map((m, i) => [m, c.Tm[i], c.Pm[i]]), [], ['Punto', 'Unidad', 'Lat', 'Lon', 'Altitud NASA (m)', 'T anual (°C)', 'P anual (mm)', 'Años'], ...c.pts.map((p, i) => [i + 1, st.units[p.unit].name, p.lat, p.lon, p.elev, p.T, p.P, p.years])], [30, 18, 14, 10, 18, 18, 14, 8]); }
+    if (st.clima) {
+      const c = st.clima, M = S.Clima.MES, mo = c.monthly, sx = c.stats;
+      add('Clima', [['Fuente', c.fuente], ['Período', c.y0 + '–' + c.y1], ['Gradiente de temperatura (°C/km)', c.grad], ['Consulta', c.fecha], ['ET₀', 'FAO-56 Penman-Monteith (Allen et al., 1998)'], [],
+        ['Resumen anual de la cuenca', 'Media', 'Desv. estándar', 'Mínimo', 'Año', 'Máximo', 'Año', 'Tendencia de Sen (por década)', 'p Mann-Kendall'],
+        ...[['P', 'Precipitación (mm/año)'], ['Pmax', 'Lluvia máxima diaria (mm)'], ['T', 'Temperatura media (°C)'], ['Tx', 'Temperatura máxima (°C)'], ['Tn', 'Temperatura mínima (°C)'], ['V2', 'Viento a 2 m (m/s)'], ['V10', 'Viento a 10 m (m/s)'], ['Rs', 'Radiación solar (MJ/m²/día)'], ['RH', 'Humedad relativa (%)'], ['ET0', 'ET₀ (mm/año)']].filter(([k]) => sx[k]).map(([k, n]) => { const q = sx[k]; return [n, q.mean, q.sd, q.min, q.yMin, q.max, q.yMax, q.tr ? q.tr.sen * 10 : '', q.tr ? q.tr.p : '']; }),
+        ...(c.pmax ? [['hb para IntErO (mm)', c.pmax.hb]] : []), [],
+        ['REGISTRO ANUAL'], ['Año', 'P (mm)', 'Pmáx diaria (mm)', 'T (°C)', 'Tmáx (°C)', 'Tmín (°C)', 'V2 (m/s)', 'V10 (m/s)', 'Dirección 10 m (°)', 'Rs (MJ/m²/día)', 'HR (%)', 'ET₀ (mm)'],
+        ...c.annual.map(a => [a.y, a.P, a.Pmax, a.T, a.Tx, a.Tn, a.V2, a.V10, a.D10, a.Rs, a.RH, a.ET0]), [],
+        ['CLIMA MEDIO MENSUAL'], ['Mes', 'P (mm)', 'T (°C)', 'Tmáx (°C)', 'Tmín (°C)', 'V2 (m/s)', 'V10 (m/s)', 'Rs (MJ/m²/día)', 'HR (%)', 'ET₀ (mm)'],
+        ...M.map((m, i) => [m, mo.P[i], mo.T[i], mo.Tx[i], mo.Tn[i], mo.V2[i], mo.V10[i], mo.Rs[i], mo.RH[i], mo.ET0[i]]), [],
+        ...(c.units.length ? [['POR SUBCUENCA'], ['Unidad', 't₀ corregido (°C)', 'H (mm/año)', 'ET₀ (mm/año)', 'V10 (m/s)', 'Rs (MJ/m²/día)', 'HR (%)', 'Altitud media (m)', 'Altitud de la celda de datos (m)', 'Puntos'], ...st.units.map((u, k) => { const x = c.units[k] || {}; return [u.name, x.t0, x.H, x.ET0, x.V10, x.Rs, x.RH, u.p.Hsr, x.elev, x.n]; }), []] : []),
+        ...(c.rose ? [['ROSA DE VIENTOS (% de días, viento a 10 m)'], ['Dirección', '0–1 m/s', '1–2', '2–3', '3–4', '4–6', '6+ m/s', 'Total'], ...['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSO', 'SO', 'OSO', 'O', 'ONO', 'NO', 'NNO'].map((d, i) => [d, ...c.rose.f[i], c.rose.f[i].reduce((s, x) => s + x, 0)]), ['Calmas (< 0.5 m/s)', c.rose.calm], []] : []),
+        ['Puntos de datos'], ['Punto', 'Unidad', 'Lat', 'Lon', 'Altitud (m)', 'P anual (mm)', 'T anual (°C)'], ...c.pts.map((p, i) => [i + 1, p.unit >= 0 ? st.units[p.unit].name : 'Cuenca', p.lat, p.lon, p.elev, p.P, p.T])],
+        [34, 14, 14, 12, 10, 12, 10, 14, 14, 14, 10, 12]);
+    }
     if (st.dist) add('Celda por celda', [['Unidad', 'W (m³/año)', 'Ru', 'G (m³/año)', 'G/km²', 'Área sin datos (km²)'], ...st.units.map((u, k) => [u.name, st.dist.res[k].W, st.dist.res[k].Ru, st.dist.res[k].G, st.dist.res[k].Gk, st.dist.res[k].missing]), [], ['Capas usadas', st.dist.used.join(', ') || 'solo pendiente por celda']], [16, 14, 8, 14, 12, 16]);
     if (st.sens) {
       const s = st.sens;
@@ -138,6 +152,15 @@
       h2('2. Parámetros morfométricos');
       table(['Unidad', 'F km²', 'O km', 'Lv km', 'Hmín', 'Hmáx', 'Hmed', 'D m', 'Isr', 'Kc'], st.units.map(u => [u.name, f(u.p.F, 3), f(u.p.O), f(u.p.Lv), fi(u.p.Hmin), fi(u.p.Hmax), fi(u.p.Hsr), fi(u.p.D), f(u.p.Isr, 3), f(u.p.Kc)]));
       const hy = await svgToPng($('chHyps'), 1000); if (hy) { image(hy, CW * 0.8); }
+      if (st.clima) {
+        const c = st.clima, sx = c.stats; h2('Clima e hidrología de la cuenca');
+        para(`Fuente: ${c.fuente}. Período ${c.y0}–${c.y1}. Precipitación media anual ${fi(sx.P && sx.P.mean)} mm (desviación estándar ${fi(sx.P && sx.P.sd)} mm; año más lluvioso ${sx.P ? sx.P.yMax : '—'}, más seco ${sx.P ? sx.P.yMin : '—'}); temperatura media ${f(sx.T && sx.T.mean, 1)} °C; viento medio ${f(sx.V10 && sx.V10.mean, 2)} m/s a 10 m y ${f(sx.V2 && sx.V2.mean, 2)} m/s a 2 m; radiación ${f(sx.Rs && sx.Rs.mean, 1)} MJ/m²/día; humedad relativa ${f(sx.RH && sx.RH.mean, 0)} %; ET₀ (FAO-56 Penman-Monteith) ${fi(sx.ET0 && sx.ET0.mean)} mm/año.`);
+        const a1 = await svgToPng($('clAnnP'), 1100); if (a1) { image(a1, CW); doc.setFontSize(8); doc.setTextColor(93, 114, 121); para('Registro anual de precipitación: media (línea discontinua), ±1 desviación estándar (banda) y tendencia de Sen.'); doc.setFontSize(10); doc.setTextColor(20, 38, 44); }
+        const a2 = await svgToPng($('clMon'), 1100); if (a2) image(a2, CW * 0.9);
+        const a3 = await svgToPng($('clAnnV'), 1100); if (a3) image(a3, CW * 0.9);
+        const a4 = await svgToPng($('clRose'), 800); if (a4) image(a4, CW * 0.55);
+        table(['Año', 'P mm', 'T °C', 'Tmáx', 'Tmín', 'V2 m/s', 'V10 m/s', 'HR %', 'ET₀ mm'], c.annual.map(a => [a.y, fi(a.P), f(a.T, 1), f(a.Tx, 1), f(a.Tn, 1), f(a.V2), f(a.V10), f(a.RH, 0), fi(a.ET0)]), { fs: 7.5 });
+      }
       h2('3. Método de Gavrilović');
       para('T = √(t₀/10 + 0.1);  Z = Y·Xa·(φ + √Isr);  W = T·H·π·√Z³·F;  Ru = √(O·D)/[0.25·(Lv + 10)];  G = W·Ru  (Gavrilović, 1988).');
       table(['Unidad', 't₀ °C', 'H mm', 'Y', 'Xa', 'φ'], st.units.map(u => [u.name, f(u.inp.t0, 1), fi(u.inp.H), f(u.inp.Y, 3), f(u.inp.Xa, 3), f(u.inp.phi, 3)]));
