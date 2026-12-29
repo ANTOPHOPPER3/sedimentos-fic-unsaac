@@ -41,6 +41,9 @@
     const c = cv();
     c.addEventListener('pointerdown', e => { if (!tool) return; c.setPointerCapture(e.pointerId); act(e, true); });
     c.addEventListener('pointermove', e => { if (tool && e.buttons && (tool === 'struct' || tool === 'erase')) act(e, false); });
+    $('sCutB').onclick = () => { const h = !$('sCutP').hidden; $('sCutP').hidden = h; $('sCutB').classList.toggle('on', !h); cutChart(); };
+    $('sCutX').onclick = () => { $('sCutP').hidden = true; $('sCutB').classList.remove('on'); cutChart(); };
+    $('sCutL').onclick = () => { if (dom) { dom.cut = null; dom.cutKind = null; cutChart(); } };
     $('sRec').onclick = toggleRec;
     $('s3d').onclick = toggle3D;
     $('sTif').onclick = () => { if (!sim) return; S.download('cambio_del_lecho.tif', M.toTIFF(sim, 'dz')); };
@@ -54,7 +57,10 @@
     const box = { r0: S.clamp(Math.min(ra, rb), 0, src.ny - 1), r1: S.clamp(Math.max(ra, rb), 0, src.ny - 1), c0: S.clamp(Math.min(ca, cb), 0, src.nx - 1), c1: S.clamp(Math.max(ca, cb), 0, src.nx - 1) };
     if (box.r1 - box.r0 < 8 || box.c1 - box.c0 < 8) { S.toast('El rectángulo es muy pequeño para el DEM cargado.', 'warn'); return; }
     lyr.rect.clearLayers(); L.rectangle([a, b], { color: '#f2b134', weight: 2.5, fill: false, dashArray: '6 4' }).addTo(lyr.rect);
-    const d = M.fromGrid(src, box);
+    // celdas de cálculo finas (2–6 m) aunque el DEM sea más grueso: así una bocatoma o un muro sí caben en la grilla
+    const cs = G.cellSizeM(src), wM = (box.c1 - box.c0 + 1) * cs, hM = (box.r1 - box.r0 + 1) * cs;
+    const d = M.fromGrid(src, box, Math.min(cs, Math.max(2, Math.sqrt(wM * hM / 40000))));
+    d.demRes = cs;
     setDomain(d);
     S.toast(`Tramo listo: ${d.nx} × ${d.ny} celdas de ${S.fmt(d.dx, 2)} m. Marca la entrada de caudal y la estructura en el visor.`, 'ok', 8000);
   };
@@ -85,6 +91,8 @@
     p.morfac = 1;
     const res = $('simRes').value;
     F = res === 'orig' ? 1 : Math.max(1, p.mode === 'anual' ? Math.round(Math.sqrt(dom.N / 3000)) : Math.ceil(Math.sqrt(dom.N / 40000)));
+    // con obras, la celda de cálculo no pasa de 6 m (si no, muros y barraje se pierden al engrosar)
+    if (dom.obras && dom.obras.length) F = Math.min(F, Math.max(1, Math.floor(6 / dom.dx + 1e-9)));
     wd = M.coarsen(dom, F);
     p.smooth = 1;
     sim = M.create(wd, p); sim.nextSer = 0;
@@ -95,7 +103,9 @@
     if (!dom) { S.toast('Elige primero la zona a simular.', 'warn'); return; }
     base = null; build();
     $('simView').hidden = false;
-    if (F > 1) S.toast(`Para recorrer el año completo se calcula con celdas de ${S.fmt(wd.dx, 1)} m (${wd.nx}×${wd.ny}). Puedes cambiarlo en «Resolución de cálculo».`, 'info', 8000); tool = null; document.querySelectorAll('[data-tool]').forEach(x => x.classList.remove('on'));
+    if (dom.obras && dom.obras.length && wd.N > 16000) S.toast(`Con la obra, el cálculo usa celdas de ${S.fmt(wd.dx, 1)} m (${wd.nx}×${wd.ny}) y tomará varios minutos. Para la sustentación conviene un tramo de 200 a 400 m alrededor de la obra.`, 'info', 12000);
+    else if (dom.demRes > 12 && dom.obras && dom.obras.length) S.toast(`El DEM tiene celdas de ${S.fmt(dom.demRes, 0)} m: el cauce real (más angosto) no se ve en ese relieve. Para un resultado de diseño carga el levantamiento topográfico o el DEM de dron del tramo.`, 'warn', 12000);
+    else if (F > 1) S.toast(`Para recorrer el año completo se calcula con celdas de ${S.fmt(wd.dx, 1)} m (${wd.nx}×${wd.ny}). Puedes cambiarlo en «Resolución de cálculo».`, 'info', 8000); tool = null; document.querySelectorAll('[data-tool]').forEach(x => x.classList.remove('on'));
     setupCanvas(); draw(); charts();
     if (!is3D && window.WebGLRenderingContext) { $('sLayer').value = 'real'; toggle3D(); }
   }
@@ -118,7 +128,7 @@
   let obra = null, obraPts = [];
   function act(e, down) { const [r0, c0] = cellOf(e); actCell(r0, c0, down); }
   function actCell(r0, c0, down) {
-    if (running) stop();
+    if (running && tool !== 'cut' && tool !== 'profile') stop();
     if (r0 < 0 || c0 < 0 || r0 >= wd.ny || c0 >= wd.nx) return;
     const r = Math.min(dom.ny - 1, Math.floor((r0 + 0.5) * F)), c = Math.min(dom.nx - 1, Math.floor((c0 + 0.5) * F));
     const p = readPrm();
@@ -143,7 +153,9 @@
     const P0 = [Math.floor((pend[0] + 0.5) * F), Math.floor((pend[1] + 0.5) * F)];
     const pts = line(P0, [r, c]);
     if (tool === 'inflow') { dom.inflow = pts.map(([a, b]) => a * dom.nx + b).filter(i => !dom.wall[i]); }
-    if (tool === 'profile') { dom.profile = [P0, [r, c]]; }
+    // perfil y corte no cambian el cálculo: no se reinicia la simulación
+    if (tool === 'profile') { dom.profile = [P0, [r, c]]; wd.profile = dom.profile.map(([a, b]) => [Math.min(wd.ny - 1, Math.floor(a / F)), Math.min(wd.nx - 1, Math.floor(b / F))]); pend = null; draw(); charts(); return; }
+    if (tool === 'cut') { pend = null; dom.cut = [P0, [r, c]]; dom.cutKind = 'user'; $('sCutP').hidden = false; $('sCutB').classList.add('on'); tool = null; document.querySelectorAll('[data-tool]').forEach(x => x.classList.remove('on')); if (S.V3._su && S.V3._su() && S.V3._su().ctl) S.V3._su().ctl.enabled = true; draw(); cutChart(); return; }
     pend = null; build(); draw(); charts();
   }
   let is3D = false;
@@ -160,11 +172,17 @@
     if (!wd.inflow.length) { S.toast('Falta la entrada de caudal: usa «↦ Entrada».', 'warn'); return; }
     if (!sim || sim.done) build();
     running = true; $('sPlay').textContent = '❚❚ Pausar'; tool = null; document.querySelectorAll('[data-tool]').forEach(x => x.classList.remove('on'));
-    let lastDraw = 0, lastChart = 0;
+    let lastDraw = 0, lastChart = 0, pace = null;
     const loop = (ts) => {
       if (!running) return; U._frames = (U._frames || 0) + 1;
-      const p = sim.prm, t0 = performance.now(), n = +$('sSpeed').value;
+      const p = sim.prm, t0 = performance.now(), sp = +$('sSpeed').value, n = Math.max(200, sp * 4);
+      // ritmo parejo: cada mes (o cada hora de la crecida) dura lo mismo en pantalla, aunque en estiaje el cálculo avance más rápido
+      const dur = sp <= 10 ? 180 : sp <= 40 ? 90 : 40, rate = p.T / dur;
+      if (!sim.warm && (!pace || pace.sp !== sp)) pace = { sp, w: t0, tm: sim.tm };
+      if (pace && sim.tm < pace.tm + rate * (t0 - pace.w) / 1000 - rate * 0.25) pace = { sp, w: t0 - 250, tm: sim.tm }; // si el cálculo va atrasado no se acumula ventaja (evita saltos después)
+      const tmMax = pace ? pace.tm + rate * (t0 - pace.w) / 1000 : Infinity;
       for (let k = 0; k < n; k++) {
+        if (!sim.warm && sim.tm >= tmMax) break;
         const wasWarm = sim.warm;
         M.step(sim); U._steps = (U._steps || 0) + 1;
         if (wasWarm && !sim.warm) p.morfac = p.morfacUser > 0 ? p.morfacUser : (p.mode === 'evento' ? Math.max(1, p.T / (sim.dtLast * 40000)) : 1e5);
@@ -324,7 +342,62 @@
     const ramps = { dz: [S.ramps.div, `−${S.fmt(r.dzmax, 2)} m`, 'Δz (erosión ← → depósito)', `+${S.fmt(r.dzmax, 2)} m`], h: [S.ramps.depth, '0', 'Tirante', `${S.fmt(r.hmax, 2)} m`], v: [S.ramps.vel, '0', 'Velocidad', `${S.fmt(r.vmax, 2)} m/s`], z: [S.ramps.terrain, `${S.fmt(r.zmin, 1)}`, 'Cota del lecho', `${S.fmt(r.zmax, 1)} m`] }[layer];
     $('sCb').innerHTML = `<div>${ramps[2]}</div><div class="grad" style="background:linear-gradient(90deg,${[0, .25, .5, .75, 1].map(t => 'rgb(' + ramps[0](t).map(Math.round).join(',') + ')').join(',')})"></div><div class="ends"><span>${ramps[1]}</span><span>${ramps[3]}</span></div><div style="margin-top:4px;opacity:.85"><span style="color:#2ee67a">■</span> entrada · <span style="color:#ff2d55">●</span> captación · <span style="color:#eceff1">■</span> estructura</div>`;
   }
+  /* ---------- corte (sección vertical) ---------- */
+  const natZ = () => dom.obras && dom.obras.length && dom.obras[0].prev ? dom.obras[0].prev.z0 : dom.z0;
+  // eje del río (talweg suavizado del terreno natural); en la obra pasa por el barraje (no por la compuerta de limpia)
+  function riverLine() {
+    const nz = natZ(), { nx, ny } = dom, alongX = nx >= ny, nA = alongX ? nx : ny, nB = alongX ? ny : nx, rs = [];
+    const zf = (a, b) => nz[alongX ? b * nx + a : a * nx + b];
+    // la entrada fija el punto de partida y el talweg se sigue sin saltos laterales
+    let cur = null; if (dom.inflow.length) { const i = dom.inflow[dom.inflow.length >> 1]; cur = alongX ? (i / nx) | 0 : i % nx; }
+    for (let a = 0; a < nA; a++) { let best = cur ?? 0, bz = Infinity; const lo = cur == null ? 0 : Math.max(0, cur - 3), hi = cur == null ? nB - 1 : Math.min(nB - 1, cur + 3);
+      for (let b = lo; b <= hi; b++) { if (dom.wall[alongX ? b * nx + a : a * nx + b]) continue; const z = zf(a, b); if (z < bz) { bz = z; best = b; } } cur = best; rs.push(best); }
+    const sm = rs.map((_, k) => { let t = 0, n = 0; for (let j = Math.max(0, k - 8); j <= Math.min(nA - 1, k + 8); j++) { t += rs[j]; n++; } return t / n; });
+    let pts = sm.map((b, a) => alongX ? [b, a] : [a, b]);
+    const ob = (dom.obras || []).find(o => o.type === 'bocatoma' || o.type === 'presa');
+    if (ob && ob.F) { const F = ob.F, dx = dom.dx, sMid = ob.type === 'bocatoma' ? (ob.prm.side === 'izquierda' ? (ob.gate[1] + F.L) / 2 : ob.gate[0] / 2) : F.L / 2;
+      const q0 = ob.type === 'bocatoma' ? -ob.prm.Lu - 4 : -ob.prm.H * ob.prm.tu - 6, q1 = ob.type === 'bocatoma' ? ob.prm.bc / 2 + 1.5 * ob.prm.Hb + ob.prm.Lc + 4 : ob.prm.H * ob.prm.td + 6;
+      pts = pts.map(([r, c]) => { const vr = r - F.P0[0], vc = c - F.P0[1], q = (vr * F.n[0] + vc * F.n[1]) * dx; if (q < q0 || q > q1) return [r, c]; return [F.P0[0] + (F.t[0] * sMid + F.n[0] * q) / dx, F.P0[1] + (F.t[1] * sMid + F.n[1] * q) / dx]; });
+      // transición suave hacia el eje del barraje
+      for (let k = 1; k < pts.length - 1; k++) { const a = pts[k - 1], b = pts[k + 1]; pts[k] = [(a[0] + 2 * pts[k][0] + b[0]) / 4, (a[1] + 2 * pts[k][1] + b[1]) / 4]; }
+    }
+    return pts;
+  }
+  function secData(line) {
+    const nz = natZ(), dx = dom.dx, ds = dx * 0.5, D = { d: [], nat: [], bed: [], bed0: [], eta: [], cTop: [], cBot: [], rc: [] };
+    let dist = 0;
+    for (let k = 0; k < line.length - 1; k++) {
+      const [r0, c0] = line[k], [r1, c1] = line[k + 1], L = Math.hypot(r1 - r0, c1 - c0) * dx, n = Math.max(1, Math.ceil(L / ds));
+      for (let j = 0; j < n || (k === line.length - 2 && j === n); j++) {
+        const f = j / n, r = r0 + (r1 - r0) * f, c = c0 + (c1 - c0) * f, rr = Math.round(r), cc = Math.round(c);
+        if (rr < 0 || cc < 0 || rr >= dom.ny || cc >= dom.nx) { continue; }
+        const iF = rr * dom.nx + cc; if (dom.wall[iF]) continue;
+        const rw = Math.min(wd.ny - 1, Math.floor((r + 0.5) / F)), cw = Math.min(wd.nx - 1, Math.floor((c + 0.5) / F)), jC = rw * wd.nx + cw, dz = wd.z[jC] - wd.z0[jC];
+        let bed0, bed, cT = NaN, cB = NaN;
+        if (dom.struct[iF]) { cT = dom.z0[iF]; cB = Math.min(cT, nz[iF]) - 0.6; bed0 = cT; bed = cT + Math.max(0, dz); }
+        else { bed0 = dom.z0[iF]; bed = bed0 + dz; }
+        const h = wd.h[jC], eta = h > 0.02 ? wd.z[jC] + h : NaN;
+        D.d.push(dist + f * L); D.nat.push(nz[iF]); D.bed0.push(bed0); D.bed.push(bed); D.cTop.push(cT); D.cBot.push(cB); D.eta.push(eta > bed + 0.005 ? eta : NaN); D.rc.push([r, c]);
+      }
+      dist += L;
+    }
+    // suavizado ligero a lo largo del corte (las celdas de cálculo son más gruesas que el muestreo): cambio del lecho y nivel del agua
+    const n = D.d.length, w = Math.max(1, Math.round(F * 1.2)), sm = (get, ok) => { const o = new Array(n); for (let k = 0; k < n; k++) { if (!ok(k)) { o[k] = NaN; continue; } let t = 0, c = 0; for (let j = Math.max(0, k - w); j <= Math.min(n - 1, k + w); j++) if (ok(j)) { t += get(j); c++; } o[k] = t / c; } return o; };
+    const free = k => !isFinite(D.cTop[k]), dzs = sm(k => D.bed[k] - D.bed0[k], free), etas = sm(k => D.eta[k], k => isFinite(D.eta[k]));
+    for (let k = 0; k < n; k++) { if (free(k)) D.bed[k] = D.bed0[k] + dzs[k]; if (isFinite(D.eta[k])) D.eta[k] = etas[k] > D.bed[k] + 0.005 ? etas[k] : NaN; }
+    return D;
+  }
+  function cutChart() {
+    if (!wd || !dom) return;
+    const open = !$('sCutP').hidden; if (S.V3.simCutLine) S.V3.simCutLine(open ? (U._cutRC || null) : null);
+    if (!open) return;
+    const line = dom.cut || riverLine(); if (!dom.cut) dom.cutKind = null;
+    const D = secData(line); U._cutRC = D.rc.filter((_, k) => k % 2 === 0).map(([r, c]) => [(r + 0.5) / F - 0.5, (c + 0.5) / F - 0.5]); if (S.V3.simCutLine) S.V3.simCutLine(U._cutRC);
+    $('sCutT').textContent = (dom.cut ? 'Corte dibujado' : 'Corte longitudinal a lo largo del río (entrada → obra → salida)') + (sim && sim.vol.sedIn > 0 ? ` · sedimento que ha entrado: ${S.fmtInt(sim.vol.sedIn)} m³` : '');
+    const el = $('sCutC'); S.sectionChart(el, D, { h: Math.max(120, el.clientHeight - 26), xlab: dom.cut ? 'distancia a lo largo del corte (m)' : 'distancia desde la entrada (m)' });
+  }
   function charts() {
+    cutChart();
     if (!wd) return;
     const p = sim ? sim.prm : readPrm();
     if (p.mode === 'evento') S.lineChart($('scQ'), [{ name: 'Q', color: '#1f9ed1', pts: [[0, p.Qevent], [p.durH, p.Qevent]] }], { h: Math.max(120, Math.min(260, Math.floor((innerHeight - 110) / 3) - 88)), xlab: 'horas', vline: sim ? sim.tm / 3600 : null, y0zero: true });

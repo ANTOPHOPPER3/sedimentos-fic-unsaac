@@ -203,6 +203,15 @@
       if (n) off[j] = Math.max(0, wd.z0[j] - sm / n); }
     return off;
   }
+  // celdas de concreto creadas por obras paramétricas (ya se dibujan como sólidos); las pintadas a mano conservan el color de concreto
+  function obraCells(wd) {
+    const m = new Uint8Array(wd.N), obs = wd.obras; if (!obs || !obs.length || !obs[0].prev) return m;
+    const P = obs[0].prev.struct, F = wd.domF || 1, NXd = wd.domNx || wd.nx, NYd = wd.domNy || wd.ny;
+    for (let r = 0; r < wd.ny; r++) for (let c = 0; c < wd.nx; c++) { const j = r * wd.nx + c; if (!wd.struct[j]) continue; let man = 0;
+      for (let a = 0; a < F; a++) for (let b = 0; b < F; b++) { const rr = r * F + a, cc = c * F + b; if (rr < NYd && cc < NXd && P[rr * NXd + cc]) man++; }
+      m[j] = man ? 0 : 1; }
+    return m;
+  }
   function fillWalls(src, wd) {
     const z = Float32Array.from(src), nx = wd.nx, todo = []; for (let i = 0; i < wd.N; i++) if (wd.wall[i]) { z[i] = NaN; todo.push(i); }
     for (let it = 0; it < 60 && todo.length; it++) {
@@ -293,7 +302,7 @@
     const U = Math.max(1, Math.min(8, Math.ceil(340 / Math.max(wd.nx, wd.ny)))), NX = (wd.nx - 1) * U + 1, NY = (wd.ny - 1) * U + 1, N = NX * NY;
     SU = { U, NX, NY, N, z: new Float32Array(N), z0: new Float32Array(N), h: new Float32Array(N), v: new Float32Array(N), st: new Float32Array(N), wall: new Float32Array(N), bank: new Float32Array(N), nz: new Float32Array(N), tmp: new Float32Array(wd.N), wd };
     SU.off = strOffset(wd); { const zz = fillWalls(wd.z0, wd); for (let i = 0; i < wd.N; i++) zz[i] -= SU.off[i]; upsample(zz, wd.nx, wd.ny, U, SU.z0); }
-    for (let i = 0; i < wd.N; i++) SU.tmp[i] = wd.struct[i] && SU.off[i] < 0.05 ? 1 : 0; upsample(SU.tmp, wd.nx, wd.ny, U, SU.st);
+    SU.obC = obraCells(wd); for (let i = 0; i < wd.N; i++) SU.tmp[i] = wd.struct[i] && !SU.obC[i] ? 1 : 0; upsample(SU.tmp, wd.nx, wd.ny, U, SU.st);
     for (let i = 0; i < wd.N; i++) SU.tmp[i] = wd.wall[i] ? 1 : 0; upsample(SU.tmp, wd.nx, wd.ny, U, SU.wall);
     // altura sobre el talweg de cada sección (ribera alta = vegetación)
     { const alongX = wd.nx >= wd.ny, z0 = fillWalls(wd.z0, wd), bk = new Float32Array(wd.N);
@@ -442,6 +451,17 @@
     SU.water.geometry.setIndex(new THREE.BufferAttribute(idx.slice(0, m), 1));
     SU.water.geometry.attributes.position.needsUpdate = true; SU.water.geometry.attributes.color.needsUpdate = true; SU.water.geometry.computeVertexNormals();
     if (SU.pts) SU.pts.visible = layer !== 'z';
+  };
+  // traza del corte sobre el modelo (línea roja)
+  V.simCutLine = (rc) => {
+    if (!TS || !SU) return;
+    if (SU.cutL) { TS.scene.remove(SU.cutL); SU.cutL.geometry.dispose(); SU.cutL = null; }
+    if (!rc || rc.length < 2) return;
+    const wd = SU.wd, W = (wd.nx - 1) * wd.dx, H = (wd.ny - 1) * wd.dx, pos = [];
+    for (const [r, c] of rc) { const rr = Math.round(S.clamp(r, 0, wd.ny - 1)), cc = Math.round(S.clamp(c, 0, wd.nx - 1)), i = rr * wd.nx + cc; const zz = wd.wall[i] ? wd.z0[i] : Math.max(wd.z[i] + (wd.h[i] > 0.02 ? wd.h[i] : 0), wd.z[i]);
+      pos.push((c * wd.dx - W / 2) * TS.k, TS.yOf(zz) + 0.6, (r * wd.dx - H / 2) * TS.k); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    SU.cutL = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xe0203a, depthTest: false, transparent: true, opacity: 0.95 })); SU.cutL.renderOrder = 10; TS.scene.add(SU.cutL);
   };
   V.simUnmount = () => { if (TS) { TS.dispose(); TS = null; } SU = null; };
   V.simExag = e => TS && TS.setExag(e);

@@ -184,6 +184,34 @@ window.SED = window.SED || {};
     el.innerHTML = s;
   };
 
+  // corte (sección) con rellenos: terreno, sedimento depositado, concreto y agua. D = {d, nat, bed, bed0, eta, cTop, cBot}
+  S.sectionChart = (el, D, o = {}) => {
+    const W = el.clientWidth || 420, H = o.h || 230, m = { l: 58, r: 14, t: 12, b: 40 }, n = D.d.length;
+    if (n < 2) { el.innerHTML = '<p class="muted small">Sin datos.</p>'; return; }
+    let y0 = Infinity, y1 = -Infinity; for (let k = 0; k < n; k++) for (const v of [D.bed[k], D.bed0[k], D.eta[k], D.cTop[k]]) if (isFinite(v)) { y0 = Math.min(y0, v); y1 = Math.max(y1, v); }
+    const pad = Math.max(0.5, (y1 - y0) * 0.12); y0 -= pad; y1 += pad * 0.6;
+    const x0 = D.d[0], x1 = D.d[n - 1], xt = niceTicks(x0, x1, 6), yt = niceTicks(y0, y1, 5);
+    const X = v => m.l + (v - x0) / (x1 - x0 || 1) * (W - m.l - m.r), Y = v => H - m.b - (S.clamp(v, y0, y1) - y0) / (y1 - y0 || 1) * (H - m.t - m.b), yb = H - m.b;
+    const poly = (top, bot, ok) => { let out = '', seg = []; const flush = () => { if (seg.length > 1) out += 'M' + seg.map(k => X(D.d[k]).toFixed(1) + ' ' + Y(top[k]).toFixed(1)).join('L') + 'L' + seg.slice().reverse().map(k => X(D.d[k]).toFixed(1) + ' ' + (bot ? Y(bot[k]) : yb).toFixed(1)).join('L') + 'Z'; seg = []; };
+      for (let k = 0; k < n; k++) { if (ok(k)) seg.push(k); else flush(); } flush(); return out; };
+    const id = 'sc' + Math.random().toString(36).slice(2, 7);
+    let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" class="chart" role="img"><defs>
+      <linearGradient id="${id}e" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a27a52"/><stop offset="1" stop-color="#5d4330"/></linearGradient>
+      <linearGradient id="${id}w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5fb4e6" stop-opacity=".85"/><stop offset="1" stop-color="#1c6aa6" stop-opacity=".9"/></linearGradient>
+      <pattern id="${id}c" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#c9ccd1"/><line x1="0" y1="0" x2="0" y2="6" stroke="#9aa0a8" stroke-width="1.2"/></pattern></defs>`;
+    yt.forEach(v => s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#efe6e7"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end" fill="#6f5e61" font-size="11" font-family="Inter,Arial,sans-serif">${tf(v)}</text>`);
+    xt.forEach(v => s += `<text x="${X(v)}" y="${H - m.b + 16}" text-anchor="middle" fill="#6f5e61" font-size="11" font-family="Inter,Arial,sans-serif">${tf(v)}</text>`);
+    s += `<path d="${poly(D.bed, null, k => isFinite(D.bed[k]))}" fill="url(#${id}e)"/>`;
+    s += `<path d="${poly(D.bed, D.bed0, k => isFinite(D.bed[k]) && D.bed[k] > D.bed0[k] + 0.005)}" fill="#e3c27a"/>`; // sedimento depositado
+    s += `<path d="${poly(D.cTop, D.cBot, k => isFinite(D.cTop[k]))}" fill="url(#${id}c)" stroke="#7d838b" stroke-width=".8"/>`;
+    s += `<path d="${poly(D.eta, D.bed, k => isFinite(D.eta[k]) && D.eta[k] > D.bed[k])}" fill="url(#${id}w)"/>`;
+    const ln = (arr, col, w, dash) => { let d = '', pen = false; for (let k = 0; k < n; k++) { if (!isFinite(arr[k])) { pen = false; continue; } d += (pen ? 'L' : 'M') + X(D.d[k]).toFixed(1) + ' ' + Y(arr[k]).toFixed(1); pen = true; } return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" ${dash ? 'stroke-dasharray="5 4"' : ''}/>`; };
+    s += ln(D.bed0, '#3b2a1e', 1.3, true) + ln(D.eta.map((v, k) => v > D.bed[k] ? v : NaN), '#0e4f86', 1.6);
+    s += `<text x="${(W + m.l) / 2}" y="${H - 6}" text-anchor="middle" fill="#2a1a1d" font-size="12" font-family="Inter,Arial,sans-serif">${S.esc(o.xlab || 'distancia (m)')}</text><text transform="translate(13 ${(H - m.b + m.t) / 2}) rotate(-90)" text-anchor="middle" fill="#2a1a1d" font-size="12" font-family="Inter,Arial,sans-serif">cota (m)</text>`;
+    s += '</svg><div class="legend"><span><i style="background:#1f9ed1"></i>agua</span><span><i style="background:#c9ccd1"></i>concreto</span><span><i style="background:#e3c27a"></i>sedimento depositado</span><span><i style="background:#8a6542"></i>terreno</span><span><i style="background:none;border-top:2px dashed #3b2a1e;height:0"></i>lecho inicial</span></div>';
+    el.innerHTML = s;
+  };
+
   // barras horizontales: items [{label, value, color}]
   S.barChart = (el, items, o = {}) => {
     if (!items.length) { el.innerHTML = '<p class="muted small">Sin datos.</p>'; return; }

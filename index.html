@@ -440,6 +440,7 @@ body.wx-on .coords{display:none}
 .sbar select option{color:#000}
 .sbar{row-gap:6px}#simView .sbar .btn{min-height:34px;padding:0 10px;font-size:13px}#simView .sbar select{min-height:34px}.sblogo{height:34px;filter:drop-shadow(0 1px 3px #0008)}.sbt{color:#fff;font:400 22px 'Alex Brush',cursive;margin:0 10px 0 2px;white-space:nowrap}
 .sbar .sep{width:1px;height:26px;background:#ffffff33;margin:0 4px}
+#sCutP{flex:0 0 36%;min-height:170px;background:#fff;color:var(--ink);border-top:3px solid #8f2236;padding:6px 10px 4px;overflow:hidden;display:flex;flex-direction:column}#sCutP[hidden]{display:none}.scph{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.scph b{font:600 13.5px Inter,sans-serif;color:var(--deep)}.scpb{margin-left:auto;display:flex;gap:6px}#simView .scpb .btn{min-height:28px;font-size:12px;padding:0 9px}#sCutC{flex:1;min-height:0}.scv{flex:1;min-height:0}
 .sstage{position:relative;min-height:0;display:flex;flex-direction:column;overflow:hidden}
 .shead{position:absolute;left:0;right:0;top:0;z-index:2;display:flex;gap:10px;justify-content:space-between;padding:10px 12px 0;flex-wrap:wrap;pointer-events:none}.shead>*{pointer-events:auto}
 .scv{flex:1;min-height:0;display:grid;place-items:center;padding:8px;background:radial-gradient(ellipse at 50% 40%,#3a2a2e 0%,#1c1214 75%)}
@@ -478,12 +479,12 @@ body.wx-on .coords{display:none}
       <select id="sLayer" aria-label="Capa"><option value="real">Vista realista</option><option value="dz">Cambio del lecho Δz</option><option value="h">Tirante</option><option value="v">Velocidad</option><option value="z">Cota del lecho</option></select>
       <select id="sSpeed" aria-label="Velocidad"><option value="10">Lento</option><option value="40" selected>Normal</option><option value="120">Rápido</option></select>
       <span class="sep"></span>
-      <button class="btn" id="s3d">⛰ Vista 3D</button><span class="sep"></span><button class="btn primary" id="sObra">🏗 Obras</button><button class="btn" id="sUndo" title="Quitar la última obra">↶ Deshacer obra</button><button class="btn" data-tool="struct" title="Pintar celdas de concreto a mano">▦ Pintar concreto</button><button class="btn" data-tool="erase">⌫ Borrar</button><button class="btn" data-tool="inflow">↦ Entrada</button><button class="btn" data-tool="capt">◉ Captación</button><button class="btn" data-tool="profile">⟋ Perfil</button>
+      <button class="btn" id="s3d">⛰ Vista 3D</button><span class="sep"></span><button class="btn primary" id="sObra">🏗 Obras</button><button class="btn" id="sUndo" title="Quitar la última obra">↶ Deshacer obra</button><button class="btn" data-tool="struct" title="Pintar celdas de concreto a mano">▦ Pintar concreto</button><button class="btn" data-tool="erase">⌫ Borrar</button><button class="btn" data-tool="inflow">↦ Entrada</button><button class="btn" data-tool="capt">◉ Captación</button><button class="btn" data-tool="profile">⟋ Perfil</button><button class="btn on" id="sCutB" title="Corte del tramo: cómo entra y dónde se deposita el sedimento">✂ Corte</button>
       <span class="sep"></span>
       <button class="btn" id="sRec">● Grabar video</button><button class="btn" id="sTif">Δz GeoTIFF</button><button class="btn" id="sCsv">Serie CSV</button>
       <button class="btn" id="sClose" style="margin-left:auto">✕ Volver al mapa</button>
     </div>
-    <div class="sstage"><div class="shead"><div class="sinfo" id="sInfo"></div><div class="scb" id="sCb"></div></div><div class="scv"><canvas id="simCanvas"></canvas><div id="sim3d" hidden style="width:100%;height:100%;position:relative"></div></div></div>
+    <div class="sstage"><div class="shead"><div class="sinfo" id="sInfo"></div><div class="scb" id="sCb"></div></div><div class="scv"><canvas id="simCanvas"></canvas><div id="sim3d" hidden style="width:100%;height:100%;position:relative"></div></div><div id="sCutP"><div class="scph"><b id="sCutT">Corte longitudinal a lo largo del río</b><span class="scpb"><button class="btn" id="sCutL">A lo largo del río</button><button class="btn" data-tool="cut">✂ Dibujar corte (2 clics)</button><button class="btn" id="sCutX" title="Ocultar el corte">✕</button></span></div><div id="sCutC"></div></div></div>
     <div class="scharts"><div><h4>Caudal de entrada</h4><div id="scQ"></div></div><div><h4>Volumen de sedimento en el tramo</h4><div id="scV"></div></div><div><h4>Perfil longitudinal</h4><div id="scP"></div></div></div>
   </section>
 </main>
@@ -519,20 +520,20 @@ body.wx-on .coords{display:none}
 <script src="vendor/proj4.js"></script>
 <script src="vendor/geotiff.js" defer></script>
 <script src="vendor/delaunator.min.js" defer></script>
-<script src="js/core.js?v=202612291548" defer></script>
-<script src="js/dem.js?v=202612291548" defer></script>
-<script src="js/basin.js?v=202612291548" defer></script>
-<script src="js/epm.js?v=202612291548" defer></script>
-<script src="js/capas.js?v=202612291548" defer></script>
-<script src="js/sens.js?v=202612291548" defer></script>
-<script src="js/sim.js?v=202612291548" defer></script>
-<script src="js/report.js?v=202612291548" defer></script>
-<script src="js/method.js?v=202612291548" defer></script>
-<script src="js/clima.js?v=202612291548" defer></script>
-<script src="js/windy.js?v=202612291548" defer></script>
-<script src="js/view3d.js?v=202612291548" defer></script>
-<script src="js/app.js?v=202612291548" defer></script>
-<script src="js/obras.js?v=202612291548" defer></script>
-<script src="js/simui.js?v=202612291548" defer></script>
+<script src="js/core.js?v=202612291603" defer></script>
+<script src="js/dem.js?v=202612291603" defer></script>
+<script src="js/basin.js?v=202612291603" defer></script>
+<script src="js/epm.js?v=202612291603" defer></script>
+<script src="js/capas.js?v=202612291603" defer></script>
+<script src="js/sens.js?v=202612291603" defer></script>
+<script src="js/sim.js?v=202612291603" defer></script>
+<script src="js/report.js?v=202612291603" defer></script>
+<script src="js/method.js?v=202612291603" defer></script>
+<script src="js/clima.js?v=202612291603" defer></script>
+<script src="js/windy.js?v=202612291603" defer></script>
+<script src="js/view3d.js?v=202612291603" defer></script>
+<script src="js/app.js?v=202612291603" defer></script>
+<script src="js/obras.js?v=202612291603" defer></script>
+<script src="js/simui.js?v=202612291603" defer></script>
 </body>
 </html>
