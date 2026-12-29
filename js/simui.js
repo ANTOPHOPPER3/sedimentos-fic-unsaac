@@ -179,7 +179,7 @@
       // ritmo parejo: cada mes (o cada hora de la crecida) dura lo mismo en pantalla, aunque en estiaje el cálculo avance más rápido
       const dur = sp <= 10 ? 180 : sp <= 40 ? 90 : 40;
       // la época de lluvias exige más cálculo: el estiaje no corre más de 1.5 veces lo que se logró en lluvias (ritmo casi parejo todo el año)
-      if (!sim.warm) { if (!win) win = { w: t0, tm: sim.tm, lag: true }; else if (t0 - win.w > 2000) { const r = (sim.tm - win.tm) / ((t0 - win.w) / 1000); if (win.lag && r > 0) rLow = rLow == null ? r : Math.min(rLow, r); win = { w: t0, tm: sim.tm, lag: true }; } }
+      if (!sim.warm) { if (!win) win = { w: t0, tm: sim.tm, lag: true }; else if (t0 - win.w > 2000) { const r = (sim.tm - win.tm) / ((t0 - win.w) / 1000); if (win.lag && r > 0 && t0 - win.w < 4000) rLow = rLow == null ? r : 0.6 * rLow + 0.4 * r; win = { w: t0, tm: sim.tm, lag: true }; } }
       const rate = Math.min(p.T / dur, rLow != null ? 1.5 * rLow : Infinity);
       if (!sim.warm && (!pace || pace.sp !== sp)) pace = { sp, w: t0, tm: sim.tm };
       if (pace && sim.tm < pace.tm + rate * (t0 - pace.w) / 1000 - rate * 0.25) pace = { sp, w: t0 - 250, tm: sim.tm }; // si el cálculo va atrasado no se acumula ventaja (evita saltos después)
