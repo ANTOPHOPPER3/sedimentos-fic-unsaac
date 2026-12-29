@@ -90,6 +90,9 @@
     const all = (await Promise.all([nom, pho])).flat();
     const out = [];
     for (const r of all) if (!out.some(o => Math.abs(o.lat - r.lat) < 0.003 && Math.abs(o.lon - r.lon) < 0.003)) out.push(r);
+    // primero los resultados del Perú y los más cercanos a la vista actual
+    const pe = r => /Per[uú]/i.test(r.detail) ? 0 : 1, dist = r => (r.lat - c.lat) ** 2 + (r.lon - c.lng) ** 2;
+    out.sort((a, b) => pe(a) - pe(b) || dist(a) - dist(b));
     return out;
   }
   async function doSearch() {
