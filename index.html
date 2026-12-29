@@ -374,6 +374,7 @@ body.wx-on .dbltip{display:none}
 .autoc{border-radius:14px;padding:12px;margin:10px 0;background:linear-gradient(135deg,#fff8ea,#fbeef1);border:1px solid #efd7a6;box-shadow:0 3px 12px #b47b1c1f}
 .autoh{display:flex;gap:10px;align-items:flex-start;margin-bottom:8px}.autoh span{font-size:22px;line-height:1}.autoh b{display:block;color:var(--deep);font:700 15px Montserrat,Inter,sans-serif}.autoh small{color:var(--mut);font-size:12.5px}
 .autog{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:10px}.autog div{background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px 9px;font-size:12px;color:var(--mut)}.autog b{display:block;color:var(--deep);font-size:13px}.autog .na{background:#f7f3f4;font-style:italic}
+.obsel{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:10px}.obt input{position:absolute;opacity:0}.obt span{display:flex;flex-direction:column;align-items:center;gap:4px;border:1.5px solid var(--line);border-radius:12px;padding:8px 4px;cursor:pointer;font-size:12.5px;text-align:center;background:#fff}.obt svg{width:48px;height:32px}.obt input:checked+span{border-color:var(--river);background:linear-gradient(180deg,#fff,#f6e9eb);box-shadow:0 3px 10px #7a1b2f22}
 .chartbox{background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px 8px 4px;box-shadow:0 2px 10px #5c13230f}
 .fsrc{font-size:11.5px;color:var(--mut);margin:5px 2px 4px!important;line-height:1.4;border-left:3px solid var(--acc);padding-left:8px}
 .fsrc b{color:var(--deep)}
@@ -477,7 +478,7 @@ body.wx-on .coords{display:none}
       <select id="sLayer" aria-label="Capa"><option value="real">Vista realista</option><option value="dz">Cambio del lecho Δz</option><option value="h">Tirante</option><option value="v">Velocidad</option><option value="z">Cota del lecho</option></select>
       <select id="sSpeed" aria-label="Velocidad"><option value="10">Lento</option><option value="40" selected>Normal</option><option value="120">Rápido</option></select>
       <span class="sep"></span>
-      <button class="btn" id="s3d">⛰ Vista 3D</button><span class="sep"></span><button class="btn" data-tool="struct">▦ Estructura</button><button class="btn" data-tool="erase">⌫ Borrar</button><button class="btn" data-tool="inflow">↦ Entrada</button><button class="btn" data-tool="capt">◉ Captación</button><button class="btn" data-tool="profile">⟋ Perfil</button>
+      <button class="btn" id="s3d">⛰ Vista 3D</button><span class="sep"></span><button class="btn primary" id="sObra">🏗 Obras</button><button class="btn" id="sUndo" title="Quitar la última obra">↶ Deshacer obra</button><button class="btn" data-tool="struct" title="Pintar celdas de concreto a mano">▦ Pintar concreto</button><button class="btn" data-tool="erase">⌫ Borrar</button><button class="btn" data-tool="inflow">↦ Entrada</button><button class="btn" data-tool="capt">◉ Captación</button><button class="btn" data-tool="profile">⟋ Perfil</button>
       <span class="sep"></span>
       <button class="btn" id="sRec">● Grabar video</button><button class="btn" id="sTif">Δz GeoTIFF</button><button class="btn" id="sCsv">Serie CSV</button>
       <button class="btn" id="sClose" style="margin-left:auto">✕ Volver al mapa</button>
@@ -518,19 +519,20 @@ body.wx-on .coords{display:none}
 <script src="vendor/proj4.js"></script>
 <script src="vendor/geotiff.js" defer></script>
 <script src="vendor/delaunator.min.js" defer></script>
-<script src="js/core.js?v=202612291428" defer></script>
-<script src="js/dem.js?v=202612291428" defer></script>
-<script src="js/basin.js?v=202612291428" defer></script>
-<script src="js/epm.js?v=202612291428" defer></script>
-<script src="js/capas.js?v=202612291428" defer></script>
-<script src="js/sens.js?v=202612291428" defer></script>
-<script src="js/sim.js?v=202612291428" defer></script>
-<script src="js/report.js?v=202612291428" defer></script>
-<script src="js/method.js?v=202612291428" defer></script>
-<script src="js/clima.js?v=202612291428" defer></script>
-<script src="js/windy.js?v=202612291428" defer></script>
-<script src="js/view3d.js?v=202612291428" defer></script>
-<script src="js/app.js?v=202612291428" defer></script>
-<script src="js/simui.js?v=202612291428" defer></script>
+<script src="js/core.js?v=202612291511" defer></script>
+<script src="js/dem.js?v=202612291511" defer></script>
+<script src="js/basin.js?v=202612291511" defer></script>
+<script src="js/epm.js?v=202612291511" defer></script>
+<script src="js/capas.js?v=202612291511" defer></script>
+<script src="js/sens.js?v=202612291511" defer></script>
+<script src="js/sim.js?v=202612291511" defer></script>
+<script src="js/report.js?v=202612291511" defer></script>
+<script src="js/method.js?v=202612291511" defer></script>
+<script src="js/clima.js?v=202612291511" defer></script>
+<script src="js/windy.js?v=202612291511" defer></script>
+<script src="js/view3d.js?v=202612291511" defer></script>
+<script src="js/app.js?v=202612291511" defer></script>
+<script src="js/obras.js?v=202612291511" defer></script>
+<script src="js/simui.js?v=202612291511" defer></script>
 </body>
 </html>

@@ -15,7 +15,10 @@
     $('simNM').innerHTML = [1, 2, 3, 4, 6, 9, 12, 18, 24].map(n => `<option value="${n}" ${n === 12 ? 'selected' : ''}>${n} ${n === 1 ? 'mes' : 'meses'}${n === 12 ? ' (un año)' : n === 24 ? ' (dos años)' : ''}</option>`).join('');
     $('simM0').onchange = $('simNM').onchange = () => { if (wd) { stop(); build(); charts(); draw(); } };
     $('qMonths').innerHTML = M.MONTHS.map((n, i) => `<label class="fld"><span>${n}</span><input id="qm${i}" inputmode="decimal" value="${M.EXAMPLE_Q[i]}"></label>`).join('');
-    $('simEx').onclick = () => { setDomain(M.example()); $('qNote').textContent = 'Caudales de ejemplo (m³/s). Reemplázalos por los de tu estación o estudio.'; };
+    $('simEx').onclick = () => {
+      const d = M.example(), yc = x => Math.round(55 + 7 * Math.sin(2 * Math.PI * x / 200));
+      d.obras = [S.Obras.apply(d, 'bocatoma', { Hb: 1.6, bc: 1.0, Lc: 12, dc: 0.3, bg: 3, gate: 'abierta', side: 'izquierda', Hm: 1.2, Lu: 10, Qt: 2.5 }, [[yc(169) - 20, 169], [yc(169) + 20, 169]])];
+      d.z.set(d.z0); setDomain(d); $('qNote').textContent = 'Caudales de ejemplo (m³/s). Reemplázalos por los de tu estación o estudio.'; };
     $('simCrop').onclick = () => {
       const src = S.st.fileGrid || S.st.grid;
       if (!src) { S.toast('Carga primero un terreno (pestaña Terreno) o delimita una cuenca.', 'warn'); return; }
@@ -29,7 +32,11 @@
     $('sPlay').onclick = () => running ? stop() : play();
     $('sReset').onclick = () => { stop(); build(); setupCanvas(); draw(); charts(); };
     $('sLayer').onchange = draw;
-    document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => { tool = tool === b.dataset.tool ? null : b.dataset.tool; pend = null; document.querySelectorAll('[data-tool]').forEach(x => x.classList.toggle('on', x.dataset.tool === tool)); });
+    const setTool = (t) => { tool = t; pend = null; obraPts = []; document.querySelectorAll('[data-tool]').forEach(x => x.classList.toggle('on', x.dataset.tool === tool)); $('sObra').classList.toggle('on', tool === 'obra'); if (S.V3._su && S.V3._su() && S.V3._su().ctl) S.V3._su().ctl.enabled = !tool; };
+    document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setTool(tool === b.dataset.tool ? null : b.dataset.tool));
+    $('sObra').onclick = async () => { if (running) stop(); const o = await S.Obras.dialog(); if (!o) return; obra = o; setTool('obra'); S.toast(S.Obras.TYPES[o.type].hint + (is3D ? ' (sobre el modelo 3D).' : '.'), 'info', 7000); };
+    $('sUndo').onclick = () => { if (!dom || !S.Obras.undo(dom)) { S.toast('No hay obras para deshacer.', 'warn'); return; } stop(); dom._v = (dom._v || 0) + 1; build(); draw(); charts(); S.toast('Se quitó la última obra.', 'ok'); };
+    $('sim3d').addEventListener('pointerdown', e => { if (!tool || tool === 'struct' || tool === 'erase') return; const rc = S.V3.pick && S.V3.pick(e); if (rc) actCell(rc[0], rc[1], true); });
     const c = cv();
     c.addEventListener('pointerdown', e => { if (!tool) return; c.setPointerCapture(e.pointerId); act(e, true); });
     c.addEventListener('pointermove', e => { if (tool && e.buttons && (tool === 'struct' || tool === 'erase')) act(e, false); });
@@ -70,7 +77,7 @@
   function build() {
     if (!dom) return;
     if (!base) base = { z: dom.z0.slice(), struct: dom.struct.slice(), zfix: dom.zfix.slice() };
-    dom.z.set(dom.z0); dom.h.fill(0); dom.qx.fill(0); dom.qy.fill(0); dom.ux.fill(0); dom.uy.fill(0);
+    dom.z.set(dom.z0); dom.h.fill(0); if (dom.hInit) dom.h.set(dom.hInit); dom.qx.fill(0); dom.qy.fill(0); dom.ux.fill(0); dom.uy.fill(0);
     const p = readPrm();
     for (let i = 0; i < dom.N; i++) { dom.nman[i] = dom.struct[i] ? p.nStr : p.nBed; if (dom.struct[i]) dom.zfix[i] = dom.z0[i]; }
     p.T = p.mode === 'evento' ? p.durH * 3600 : p.nm * 365 / 12 * 86400;
@@ -107,9 +114,11 @@
   }
   function cellOf(e) { const r = cv().getBoundingClientRect(); return [Math.floor((e.clientY - r.top) / r.height * wd.ny), Math.floor((e.clientX - r.left) / r.width * wd.nx)]; }
   function line(a, b) { const out = []; let r0 = Math.round(a[0]), c0 = Math.round(a[1]); const r1 = Math.round(b[0]), c1 = Math.round(b[1]); const dr = Math.abs(r1 - r0), dc = Math.abs(c1 - c0), sr = r0 < r1 ? 1 : -1, sc = c0 < c1 ? 1 : -1; let err = dc - dr; while (true) { out.push([r0, c0]); if (r0 === r1 && c0 === c1) break; const e2 = 2 * err; if (e2 > -dr) { err -= dr; c0 += sc; } if (e2 < dc) { err += dc; r0 += sr; } } return out; }
-  function act(e, down) {
+  let obra = null, obraPts = [];
+  function act(e, down) { const [r0, c0] = cellOf(e); actCell(r0, c0, down); }
+  function actCell(r0, c0, down) {
     if (running) stop();
-    const [r0, c0] = cellOf(e); if (r0 < 0 || c0 < 0 || r0 >= wd.ny || c0 >= wd.nx) return;
+    if (r0 < 0 || c0 < 0 || r0 >= wd.ny || c0 >= wd.nx) return;
     const r = Math.min(dom.ny - 1, Math.floor((r0 + 0.5) * F)), c = Math.min(dom.nx - 1, Math.floor((c0 + 0.5) * F));
     const p = readPrm();
     if (tool === 'struct' || tool === 'erase') {
@@ -119,6 +128,15 @@
       dom._v = (dom._v || 0) + 1; build(); draw(); return;
     }
     if (!down) return;
+    if (tool === 'obra' && obra) {
+      obraPts.push([Math.min(dom.ny - 1, (r0 + 0.5) * F - 0.5), Math.min(dom.nx - 1, (c0 + 0.5) * F - 0.5)]);
+      const need = S.Obras.TYPES[obra.type].clicks;
+      if (obraPts.length < need) { pend = [r0, c0]; draw(); S.toast('Ahora el segundo punto.', 'info', 3000); return; }
+      const ob = S.Obras.apply(dom, obra.type, obra.prm, obraPts, p.nStr); (dom.obras = dom.obras || []).push(ob);
+      if (obra.type === 'bocatoma' && obra.prm.Qt >= 0) $('qCapt').value = obra.prm.Qt;
+      const nm = S.Obras.TYPES[obra.type].name; obra = null; obraPts = []; pend = null; tool = null; $('sObra').classList.remove('on'); if (S.V3._su && S.V3._su() && S.V3._su().ctl) S.V3._su().ctl.enabled = true;
+      dom._v = (dom._v || 0) + 1; build(); draw(); charts(); S.toast(`${nm} agregada. Puedes deshacerla con «↶ Deshacer obra».`, 'ok'); return;
+    }
     if (tool === 'capt') { dom.capt = r * dom.nx + c; build(); draw(); return; }
     if (!pend) { pend = [r0, c0]; draw(); return; }
     const P0 = [Math.floor((pend[0] + 0.5) * F), Math.floor((pend[1] + 0.5) * F)];

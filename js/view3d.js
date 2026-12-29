@@ -78,7 +78,7 @@
   V.Terrain3D = Terrain3D;
 
   /* ---------- textura satelital (Esri World Imagery) ---------- */
-  const ESRI = (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+  const ESRI = (z, x, y) => `https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
   function loadImg(url) { return new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = rej; i.src = url; }); }
   async function satelliteCanvas(box, maxPx, onProg) {
     const R = S.R, full = 2 * Math.PI * R; let z = 17;
@@ -209,6 +209,73 @@
   const COL = { grass: [118, 124, 70], grass2: [156, 148, 92], dry: [170, 154, 108], rock: [128, 122, 114], bed: [118, 108, 94], gravel: [150, 140, 122], sand: [204, 178, 124], scour: [86, 74, 64], conc: [206, 208, 211], wall: [112, 116, 120] };
   function spriteTex() { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 30); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.55, 'rgba(255,255,255,0.85)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); return t; }
 
+  /* ---------- obras en 3D (sólidos con aristas, como un modelo CAD sencillo) ---------- */
+  V.pick = (e) => {
+    if (!TS || !SU) return null;
+    const rect = TS.renderer.domElement.getBoundingClientRect(), m = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+    const rc = new THREE.Raycaster(); rc.setFromCamera(m, TS.camera); const hit = rc.intersectObject(TS.mesh)[0]; if (!hit) return null;
+    const wd = SU.wd, W = (wd.nx - 1) * wd.dx, H = (wd.ny - 1) * wd.dx;
+    return [Math.round((hit.point.z / TS.k + H / 2) / wd.dx), Math.round((hit.point.x / TS.k + W / 2) / wd.dx)];
+  };
+  function buildObras(wd) {
+    if (!wd.obras || !wd.obras.length) return;
+    const ddx = wd.domDx || wd.dx, W = (wd.nx - 1) * wd.dx, H = (wd.ny - 1) * wd.dx, k = TS.k;
+    const grp = new THREE.Group(); TS.scene.add(grp); SU.obG = grp;
+    const MAT = {
+      conc: new THREE.MeshStandardMaterial({ color: 0xd3d6da, roughness: 0.92, metalness: 0, flatShading: true }),
+      conc2: new THREE.MeshStandardMaterial({ color: 0xb9bdc2, roughness: 0.95, metalness: 0, flatShading: true }),
+      steel: new THREE.MeshStandardMaterial({ color: 0x3e5d78, roughness: 0.45, metalness: 0.55, flatShading: true }),
+      dark: new THREE.MeshStandardMaterial({ color: 0x2a3036, roughness: 0.8, flatShading: true }),
+      earth: new THREE.MeshStandardMaterial({ color: 0x9a8565, roughness: 1, flatShading: true }),
+      rip: new THREE.MeshStandardMaterial({ color: 0x8d8f91, roughness: 1, flatShading: true })
+    };
+    const edgeM = new THREE.LineBasicMaterial({ color: 0x4a5058, transparent: true, opacity: 0.55 });
+    const zAtW = (r, c) => { const rr = Math.round(S.clamp(((r + 0.5) * ddx - 0.5 * wd.dx) / wd.dx, 0, wd.ny - 1)), cc = Math.round(S.clamp(((c + 0.5) * ddx - 0.5 * wd.dx) / wd.dx, 0, wd.nx - 1)); return wd.z0[rr * wd.nx + cc]; };
+    for (const ob of wd.obras) {
+      if (!ob.F) continue;
+      const F = ob.F, P = (s, q, z) => { const r = F.P0[0] + (F.t[0] * s + F.n[0] * q) / ddx, c = F.P0[1] + (F.t[1] * s + F.n[1] * q) / ddx; return new THREE.Vector3((((c + 0.5) * ddx - 0.5 * wd.dx) - W / 2) * k, TS.yOf(z), (((r + 0.5) * ddx - 0.5 * wd.dx) - H / 2) * k); };
+      // prisma: polígono en el plano (q, z) extruido a lo largo del eje entre s0 y s1
+      const prism = (poly, s0, s1, mat) => {
+        if (s1 - s0 < 0.01) return;
+        const pos = [], tri = THREE.ShapeUtils.triangulateShape(poly.map(([q, z]) => new THREE.Vector2(q, z)), []), push = v => pos.push(v.x, v.y, v.z);
+        for (const s of [s0, s1]) tri.forEach(t => (s === s0 ? t : [t[0], t[2], t[1]]).forEach(j => push(P(s, poly[j][0], poly[j][1]))));
+        for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length], A0 = P(s0, a[0], a[1]), B0 = P(s0, b[0], b[1]), A1 = P(s1, a[0], a[1]), B1 = P(s1, b[0], b[1]); [A0, B0, B1, A0, B1, A1].forEach(push); }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+        const m = new THREE.Mesh(g, mat); m.material.side = THREE.DoubleSide; grp.add(m); grp.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 28), edgeM));
+      };
+      const rect = (q0, q1, z0, z1) => [[q0, z0], [q1, z0], [q1, z1], [q0, z1]];
+      if (ob.type === 'muro') { const p = ob.prm; let zt = -Infinity; for (let s = 0; s <= F.L; s += ddx) { const r = F.P0[0] + F.t[0] * s / ddx, c = F.P0[1] + F.t[1] * s / ddx; zt = Math.max(zt, zAtW(r, c)); } prism(rect(-p.tm / 2, p.tm / 2, ob.zb - 1, zt + p.Hm), 0, F.L, MAT.conc); continue; }
+      if (ob.type === 'presa') {
+        const p = ob.prm, half = p.bk / 2, cr = ob.crest, zf = ob.zb - 1.2, mat = p.mat === 'tierra' ? MAT.earth : MAT.conc, sm = F.L / 2;
+        const body = (top) => [[-half - (top - zf) * p.tu, zf], [half + (top - zf) * p.td, zf], [half, top], [-half, top]];
+        // extremos: hasta que la ladera supera la corona
+        const reach = (dir) => { let s = dir < 0 ? 0 : F.L; for (let k2 = 0; k2 < 400; k2++) { const r = F.P0[0] + F.t[0] * s / ddx, c = F.P0[1] + F.t[1] * s / ddx; if (r < 0 || c < 0 || r > wd.ny * (wd.dx / ddx) || c > wd.nx * (wd.dx / ddx) || zAtW(r, c) > cr + 0.3) break; s += dir * ddx; } return s; };
+        const sA = reach(-1), sB = reach(1);
+        prism(body(cr), sA, sm - p.ba / 2, mat); prism(body(cr - p.da), sm - p.ba / 2, sm + p.ba / 2, MAT.conc2); prism(body(cr), sm + p.ba / 2, sB, mat);
+        if (p.mat === 'tierra') prism([[-half - (cr - zf) * p.tu - 0.3, zf], [-half - 0.2, cr - 0.2], [-half, cr], [-half - (cr - zf) * p.tu, zf]], sA, sB, MAT.rip); // enrocado aguas arriba
+        continue;
+      }
+      // bocatoma
+      const p = ob.prm, half = p.bc / 2, Lf = 1.5 * p.Hb, Ld = half + Lf + p.Lc, cr = ob.crest, z1 = ob.z1, zb = ob.zb, wt = ob.wallTop, base = z1 - 0.6, [g0, g1] = ob.gate;
+      const curve = []; for (let i = 0; i <= 10; i++) { const x = i / 10; curve.push([half + Lf * x, cr - (cr - z1) * Math.pow(x, 0.85)]); }
+      const W1 = [[-half - 0.6, base], [Ld, base], [Ld, z1], ...curve.slice().reverse(), [-half, cr], [-half - 0.6, zb]];
+      prism(W1, 0, g0, MAT.conc); prism(W1, g1, F.L, MAT.conc);
+      prism([[-half - 0.6, base], [Ld, base], [Ld, z1], [half + Lf, z1], [-half - 0.6, zb]], g0, g1, MAT.conc2); // canal de limpia
+      const pt = 0.8, pTop = wt + 0.4;
+      [g0, g1].forEach(gs => prism(rect(-half - 2.2, half + 1.8, base, pTop), gs - pt / 2, gs + pt / 2, MAT.conc)); // pilares
+      prism(rect(-1.0, 1.0, pTop, pTop + 0.35), g0 - pt / 2, g1 + pt / 2, MAT.conc2); // puente de maniobra
+      const open = p.gate !== 'cerrada', gz0 = open ? cr + 0.4 : zb, gz1 = open ? cr + 0.4 + p.Hb : cr;
+      prism(rect(-half - 0.15, -half + 0.15, gz0, gz1), g0 + pt / 2, g1 - pt / 2, MAT.steel); // compuerta
+      prism(rect(-half - 0.25, -half + 0.25, gz1, pTop), g0 + pt / 2 + 0.2, g0 + pt / 2 + 0.45, MAT.steel); // vástago
+      prism(rect(-half - 0.25, -half + 0.25, gz1, pTop), g1 - pt / 2 - 0.45, g1 - pt / 2 - 0.2, MAT.steel);
+      const wallP = rect(-p.Lu, Ld + 1, base, wt), tw = ob.tw;
+      prism(wallP, -tw, 0, MAT.conc); prism(wallP, F.L, F.L + tw, MAT.conc); // muros de encauzamiento
+      // toma lateral: ventana con rejilla en el muro del lado elegido
+      const [sT, qT] = ob.toma, sw = p.side === 'izquierda' ? -tw - 0.05 : F.L + tw + 0.05, sw2 = p.side === 'izquierda' ? -tw - 0.35 : F.L + tw + 0.35;
+      prism(rect(qT - 1.6, qT + 1.6, zb + 0.15, zb + 1.1), Math.min(sw, sw2), Math.max(sw, sw2), MAT.dark);
+      for (let b = -1.4; b <= 1.41; b += 0.35) prism(rect(qT + b - 0.04, qT + b + 0.04, zb + 0.15, zb + 1.1), Math.min(sw, sw2) - 0.08, Math.max(sw, sw2) + 0.02, MAT.steel);
+    }
+  }
   V.simMount = (host, wd) => {
     if (TS) TS.dispose();
     host.style.background = 'linear-gradient(180deg,#9cc3e4 0%,#cfe2f1 45%,#eef3f6 75%,#dfe5e9 100%)';
@@ -270,6 +337,7 @@
         SU.satReady = true; SU.redraw && SU.redraw();
       } catch (e) { console.warn('Imagen satelital no disponible para el tramo', e); }
     })();
+    SU.ctl = TS.controls; buildObras(wd);
     // partículas de sedimento (arrastre por el fondo, del color de la arena)
     { const NP = 1400, g3 = new THREE.BufferGeometry(); g3.setAttribute('position', new THREE.BufferAttribute(new Float32Array(NP * 3), 3)); g3.setAttribute('color', new THREE.BufferAttribute(new Float32Array(NP * 3), 3));
       SU.pts = new THREE.Points(g3, new THREE.PointsMaterial({ size: Math.max(2.5, TS.k * 1.6), map: spriteTex(), vertexColors: true, transparent: true, depthWrite: false, alphaTest: 0.05, sizeAttenuation: true }));

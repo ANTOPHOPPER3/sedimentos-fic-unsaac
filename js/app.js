@@ -21,14 +21,39 @@
   /* =============== mapa =============== */
   let map, bases = {}, lyr = {};
   function initMap(cfg) {
-    map = L.map('map', { zoomControl: true, preferCanvas: true, worldCopyJump: true, doubleClickZoom: false, maxZoom: 19 }).setView([cfg.mapa_inicio.lat, cfg.mapa_inicio.lon], cfg.mapa_inicio.zoom);
+    map = L.map('map', { zoomControl: true, preferCanvas: true, worldCopyJump: true, doubleClickZoom: false, maxZoom: 21 }).setView([cfg.mapa_inicio.lat, cfg.mapa_inicio.lon], cfg.mapa_inicio.zoom);
     map.zoomControl.setPosition('bottomright');
     L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
+    // imagen satelital con el mayor detalle disponible: pide el nivel más fino y, si Esri no lo tiene en ese lugar,
+    // usa el último nivel existente ampliado con interpolación de alta calidad y un leve realce de nitidez
+    const SatLayer = L.TileLayer.extend({
+      createTile(co, done) {
+        const tile = document.createElement('canvas'); tile.width = tile.height = 256; const ctx = tile.getContext('2d');
+        const url = (z, x, y) => `https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}?blankTile=false`;
+        const tryZ = (dz) => {
+          const z = co.z - dz, f = 2 ** dz, x = Math.floor(co.x / f), y = Math.floor(co.y / f), img = new Image(); img.crossOrigin = 'anonymous';
+          img.onload = () => {
+            const sz = 256 / f, sx = (co.x - x * f) * sz, sy = (co.y - y * f) * sz;
+            ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(img, sx, sy, sz, sz, 0, 0, 256, 256);
+            if (dz > 0) sharpen(ctx, Math.min(0.55, 0.25 + 0.12 * dz));
+            done(null, tile);
+          };
+          img.onerror = () => { if (dz < 6 && z > 1) tryZ(dz + 1); else done(null, tile); };
+          img.src = url(z, x, y);
+        };
+        tryZ(0); return tile;
+      }
+    });
+    function sharpen(ctx, a) { // máscara de enfoque 3×3
+      const im = ctx.getImageData(0, 0, 256, 256), s = im.data, o = new Uint8ClampedArray(s);
+      for (let y = 1; y < 255; y++) for (let x = 1; x < 255; x++) { const i = (y * 256 + x) * 4; for (let c = 0; c < 3; c++) { const v = s[i + c], b = (s[i - 4 + c] + s[i + 4 + c] + s[i - 1024 + c] + s[i + 1024 + c]) / 4; o[i + c] = v + a * 4 * (v - b) * 0.5; } }
+      im.data.set(o); ctx.putImageData(im, 0, 0);
+    }
     bases.sat = L.layerGroup([
-      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 17, attribution: 'Imágenes © Esri, Maxar, Earthstar Geographics' }),
-      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 17, opacity: 0.85 })]);
-    bases.topo = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17, attribution: '© OpenStreetMap, SRTM · estilo © OpenTopoMap (CC-BY-SA)' });
-    bases.osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© colaboradores de OpenStreetMap' });
+      new SatLayer('', { maxZoom: 21, maxNativeZoom: 20, attribution: 'Imágenes © Esri, Maxar, Earthstar Geographics' }),
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 21, maxNativeZoom: 17, opacity: 0.85 })]);
+    bases.topo = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 21, maxNativeZoom: 17, attribution: '© OpenStreetMap, SRTM · estilo © OpenTopoMap (CC-BY-SA)' });
+    bases.osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 21, maxNativeZoom: 19, attribution: '© colaboradores de OpenStreetMap' });
     bases.sat.addTo(map);
     map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
     $('baseSw').onclick = e => {

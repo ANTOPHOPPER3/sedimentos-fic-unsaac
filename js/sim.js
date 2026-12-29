@@ -33,15 +33,6 @@
       z += 0.05 * Math.sin(x * 0.7 + r * 0.31) + 0.04 * Math.cos(r * 0.9 - x * 0.23);
       d.z[r * nx + c] = z;
     }
-    // barraje fijo y colchón
-    for (let r = 0; r < ny; r++) for (let c = 168; c <= 186; c++) {
-      const x = c * dx, yc = 55 + 7 * Math.sin(2 * Math.PI * x / 200);
-      if (Math.abs(r - yc) > 21) continue;
-      const i = r * nx + c, bed = 100 - S0 * x;
-      if (c <= 170) { d.z[i] = Math.max(d.z[i], bed + 1.6); }
-      else d.z[i] = Math.min(d.z[i], bed - 0.3);
-      d.struct[i] = 1; d.zfix[i] = d.z[i]; d.nman[i] = 0.015;
-    }
     d.z0.set(d.z);
     for (let r = 0; r < ny; r++) { const off = Math.abs(r - 55); if (off < 17) d.inflow.push(r * nx + 0); }
     const yc165 = Math.round(55 + 7 * Math.sin(2 * Math.PI * 165 / 200));
@@ -106,6 +97,8 @@
     o.open = { ...d.open };
     o.profile = d.profile ? d.profile.map(([r, c]) => [Math.min(ny - 1, Math.floor(r / f)), Math.min(nx - 1, Math.floor(c / f))]) : null;
     o.geo = d.geo ? { ...d.geo, px: d.geo.px * f } : null;
+    if (d.hInit) { for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) { let sm = 0, n = 0; for (let a = 0; a < f; a++) for (let b = 0; b < f; b++) { const i = (r * f + a) * d.nx + c * f + b; if (!d.wall[i]) { sm += d.hInit[i]; n++; } } o.h[r * nx + c] = n ? sm / n : 0; } }
+    o.obras = d.obras; o.domDx = d.dx; o.domF = f;
     o.name = d.name; o.factor = f;
     return o;
   };
