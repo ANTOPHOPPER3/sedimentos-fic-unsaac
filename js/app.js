@@ -387,6 +387,7 @@
     $('inTab').querySelectorAll('[data-a]').forEach(b => b.onclick = () => assistant(+b.dataset.k, b.dataset.a));
     renderLayers();
     S.Clima && S.Clima.renderMini(st);
+    S.Capas && S.Capas.render(st);
     if (st.units.some(u => u.r)) renderEPMRes();
   }
   async function assistant(k, key) {
@@ -422,7 +423,7 @@
   const LAYERS = [['H', 'Precipitación media anual H (mm)', 'PISCO o SENAMHI convertido a GeoTIFF'], ['t0', 'Temperatura media anual t₀ (°C)', 'PISCO temperatura'], ['Y', 'Coeficiente Y (geología/suelos)', 'Mapa INGEMMET reclasificado'], ['Xa', 'Coeficiente Xa o ESA WorldCover', 'WorldCover 10 m se convierte solo'], ['phi', 'Coeficiente φ (erosión observada)', 'Mapa de erosión reclasificado']];
   function renderLayers() {
     $('layerBox').innerHTML = LAYERS.map(([k, n, h]) => { const L = st.layers[k]; return `<div class="card" style="padding:8px 10px"><div class="row" style="justify-content:space-between"><div><b style="font-size:14px">${n}</b><br><span class="small muted">${L ? '✓ ' + S.esc(L.ras.label) + (L.mode === 'worldcover' ? ' (clases WorldCover)' : '') : h}</span></div>
-      <div class="row">${k === 'Xa' && L ? `<button class="btn" data-wc="1" style="min-height:34px">Tabla de clases</button>` : ''}${L ? `<button class="btn" data-rm="${k}" style="min-height:34px">Quitar</button>` : ''}<label class="btn" style="min-height:34px">${L ? 'Cambiar' : 'Subir GeoTIFF'}<input type="file" accept=".tif,.tiff" data-up="${k}" hidden></label></div></div></div>`; }).join('');
+      <div class="row">${L && L.table ? `<button class="btn" data-wc="${k}" style="min-height:34px">Tabla de clases</button>` : ''}${L ? `<button class="btn" data-rm="${k}" style="min-height:34px">Quitar</button>` : ''}<label class="btn" style="min-height:34px">${L ? 'Cambiar' : 'Subir GeoTIFF'}<input type="file" accept=".tif,.tiff" data-up="${k}" hidden></label></div></div></div>`; }).join('');
     $('layerBox').querySelectorAll('[data-up]').forEach(i => i.onchange = async () => {
       const f = i.files[0]; if (!f) return; const k = i.dataset.up;
       try {
@@ -434,13 +435,13 @@
       } catch (e) { S.toast('No se pudo leer: ' + e.message, 'err'); } finally { S.busy(null); renderLayers(); }
     });
     $('layerBox').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { delete st.layers[b.dataset.rm]; renderLayers(); });
-    const wc = $('layerBox').querySelector('[data-wc]'); if (wc) wc.onclick = wcTable;
+    $('layerBox').querySelectorAll('[data-wc]').forEach(b => b.onclick = () => wcTable(b.dataset.wc));
   }
-  async function wcTable() {
-    const L = st.layers.Xa;
-    const html = `<p class="small">Valores sugeridos según las clases de Gavrilović; ajústalos a tu cuenca.</p><table><thead><tr><th>Clase WorldCover</th><th>Equivale a</th><th>Xa</th></tr></thead><tbody>` + L.table.map((r, i) => `<tr><td>${r[0]} · ${S.esc(r[1])}</td><td style="white-space:normal">${S.esc(r[3])}</td><td><input class="wcv" data-i="${i}" value="${r[2]}" inputmode="decimal"></td></tr>`).join('') + '</tbody></table>';
-    const p = S.dialog('ESA WorldCover → Xa', html, [{ label: 'Cancelar', value: null }, { label: 'Guardar', primary: true, value: 'ok', onClick: () => { document.querySelectorAll('.wcv').forEach(i => L.table[+i.dataset.i][2] = S.num(i.value, 0)); } }]);
-    await p;
+  async function wcTable(k = 'Xa') {
+    const L = st.layers[k];
+    const html = `<p class="small">Valores sugeridos según las clases de Gavrilović; ajústalos a tu cuenca.</p><table><thead><tr><th>Clase ${k === 'Y' ? 'de suelo (WRB)' : 'WorldCover'}</th><th>Equivale a</th><th>${k === 'Y' ? 'Y' : 'Xa'}</th></tr></thead><tbody>` + L.table.map((r, i) => `<tr><td>${r[0]} · ${S.esc(r[1])}</td><td style="white-space:normal">${S.esc(r[3])}</td><td><input class="wcv" data-i="${i}" value="${r[2]}" inputmode="decimal"></td></tr>`).join('') + '</tbody></table>';
+    const p = S.dialog(k === 'Y' ? 'SoilGrids (WRB) → Y' : 'ESA WorldCover → Xa', html, [{ label: 'Cancelar', value: null }, { label: 'Guardar', primary: true, value: 'ok', onClick: () => { document.querySelectorAll('.wcv').forEach(i => L.table[+i.dataset.i][2] = S.num(i.value, 0)); } }]);
+    if (await p === 'ok' && L.auto && S.Capas) { S.Capas.fillTable(st, [k]); renderEPM(); S.toast('Tabla de clases guardada: se actualizaron los promedios de ' + k + ' por subcuenca.', 'ok'); }
   }
   async function calcDist() {
     if (!st.units.some(u => E.calc(u.p, u.inp))) { S.toast('Completa primero la tabla de datos (se usa donde no hay ráster).', 'warn'); return; }

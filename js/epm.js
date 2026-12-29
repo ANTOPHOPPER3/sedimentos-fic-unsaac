@@ -75,7 +75,7 @@
     for (const k of ['H', 't0', 'Y', 'Xa', 'phi']) {
       const L = layers[k]; if (!L || !L.ras) continue;
       const f = E.sampler(L.ras, g, box);
-      if (L.mode === 'worldcover') { const map = new Map(L.table.map(t => [t[0], t[2]])); fns[k] = (r, c) => { const v = f(r, c); return map.has(v) ? map.get(v) : NaN; }; }
+      if (L.mode === 'worldcover' || L.mode === 'classes') { const map = new Map(L.table.map(t => [t[0], t[2]])); fns[k] = (r, c) => { const v = f(r, c); return map.has(v) ? map.get(v) : NaN; }; }
       else fns[k] = (r, c) => { const v = f(r, c); return v * (L.factor || 1); };
     }
     const nU = st.units.length, W = new Float64Array(nU), A = new Float64Array(nU), missing = new Float64Array(nU);
