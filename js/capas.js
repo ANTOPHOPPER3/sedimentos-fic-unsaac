@@ -89,6 +89,8 @@
     const sum = new Float64Array(st.units.length), n = new Float64Array(st.units.length), cls = st.units.map(() => new Map());
     const step = Math.max(1, Math.round(Math.sqrt(lab.length / 400000)));
     for (let r = r0; r <= r1; r += step) for (let c = c0; c <= c1; c += step) { const i = r * nx + c, u = lab[i]; if (!u) continue; let v = f(r, c); if (v !== v) continue; if (map) { cls[u - 1].set(v, (cls[u - 1].get(v) || 0) + 1); v = map.get(v); if (v == null) continue; } sum[u - 1] += v; n[u - 1]++; }
+    // subcuencas muy pequeñas que no tocó el muestreo: se recorren todas sus celdas
+    if (step > 1 && st.units.some((_, k) => !n[k])) for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const i = r * nx + c, u = lab[i]; if (!u || n[u - 1] && !cls[u - 1].tiny) continue; let v = f(r, c); if (v !== v) continue; cls[u - 1].tiny = true; if (map) { cls[u - 1].set(v, (cls[u - 1].get(v) || 0) + 1); v = map.get(v); if (v == null) continue; } sum[u - 1] += v; n[u - 1]++; }
     return st.units.map((_, k) => ({ v: n[k] ? sum[k] / n[k] : NaN, cls: cls[k] }));
   };
 
