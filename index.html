@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Análisis y simulación de producción de sedimentos · FIC UNSAAC</title>
+<meta name="claude:search" content="Aplicación web de mapa para delimitar cuencas con un clic, calcular la producción de sedimentos con el método de Gavrilović, analizar su sensibilidad y simular en 2D el flujo y el depósito de sedimento en un tramo de río. Tiene un mapa satelital a pantalla completa, un panel lateral por pasos, gráficos y reportes en Excel y PDF. Similar a Global Watersheds e IntErO.">
+<meta name="description" content="Delimitación de cuencas, método de Gavrilović (EPM), análisis de sensibilidad y simulación 2D de sedimentos. Herramienta académica de la Facultad de Ingeniería Civil, UNSAAC.">
+<link rel="icon" href="img/fic.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Raleway:wght@600;700;800&family=Montserrat:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<style>
+:root{color-scheme:light;--deep:#5c1323;--deep2:#7a1b2f;--river:#8f2236;--c1:#8f2236;--acc:#d9a23a;--water:#1f9ed1;--sand:#d9a23a;--bg:#f7f4f4;--card:#fff;--ink:#2a1a1d;--mut:#6f5e61;--line:#eadfe0;--ok:#1f9d55;--warn:#c27c0e;--err:#c62828;--r:12px}
+*{box-sizing:border-box;min-width:0}
+input[type=range],input[type=checkbox],input[type=radio]{accent-color:var(--river)}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 Inter,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;overflow:hidden}
+h1,h2,h3{font-family:Montserrat,Inter,system-ui,sans-serif;line-height:1.1;margin:0;letter-spacing:-.01em}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--river)}
+.muted{color:var(--mut)}.small{font-size:13px}
+code{overflow-wrap:anywhere;background:#f5eeef;padding:1px 4px;border-radius:4px;font-size:13px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{display:grid;grid-template-columns:470px minmax(0,1fr);grid-template-rows:64px minmax(0,1fr) auto;height:100vh}
+.top{grid-column:1/3;display:flex;align-items:center;gap:14px;padding:0 16px;background:linear-gradient(90deg,#4a0f1c,#7a1b2f);color:#fff;z-index:1001;box-shadow:0 2px 10px #0003;border-bottom:2px solid var(--acc)}
+.top img{height:46px;width:auto;filter:drop-shadow(0 1px 2px #0006)}
+.brand{display:flex;flex-direction:column;gap:2px;min-width:0}
+.brand h1{font-family:Raleway,Montserrat,Inter,sans-serif;font-size:19px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand span{font-size:12.5px;opacity:.85;letter-spacing:.04em;font-weight:500}
+.search{margin-left:auto;position:relative;width:min(420px,40vw)}
+.search input{width:100%;height:40px;border-radius:20px;border:0;padding:0 44px 0 16px;background:#ffffff1f;color:#fff;font-size:15px;outline:none}
+.search input::placeholder{color:#ffffffa8}
+.search input:focus{background:#fff;color:var(--ink)}
+.search input:focus::placeholder{color:#8aa}
+.search button{position:absolute;right:4px;top:4px;height:32px;width:36px;border-radius:16px;border:0;background:linear-gradient(135deg,#f6cf72,#d9a23a 55%,#b47b1c);color:#3a1d06;cursor:pointer;font-weight:700}
+.sres{position:absolute;top:46px;left:0;right:0;background:#fff;color:var(--ink);border-radius:12px;box-shadow:0 10px 30px #0004;max-height:60vh;overflow:auto;display:none}
+.sres.on{display:block}
+.sres div{padding:9px 14px;border-bottom:1px solid var(--line);cursor:pointer}
+.sres div:hover,.sres div.sel{background:#f6e9eb}
+.sres small{display:block;color:var(--mut)}
+.foot{grid-column:1/3;background:linear-gradient(90deg,#4a0f1c,#6e1a2c 50%,#4a0f1c);color:#f6dca6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:5px 10px 6px;font-family:Montserrat,Inter,sans-serif;z-index:1001;border-top:2px solid var(--acc);text-align:center}
+.foot .f1{display:flex;gap:14px;align-items:center;font-weight:800;letter-spacing:.08em;font-size:13px}
+.foot .f2,.foot .f3{font-family:Inter,sans-serif;font-size:11.5px;color:#fff;opacity:.92;letter-spacing:.02em;white-space:pre-wrap}
+.foot .f3{opacity:.8}
+.foot a{color:#f2cf8a;font-family:Inter,sans-serif;font-weight:500;letter-spacing:0;font-size:12px}
+@media(max-width:900px){.app{grid-template-columns:1fr;grid-template-rows:auto 42vh minmax(0,1fr) auto}.panel{grid-row:3}#mapwrap{grid-row:2}.top{flex-wrap:wrap;padding:8px 12px;gap:8px 10px}.top img{height:36px}.brand{flex:1}.brand h1{font-size:14px;white-space:normal;letter-spacing:.04em}.brand span{font-size:11px}.search{width:100%;margin-left:0}.search input{height:36px}.foot .f1{font-size:10.5px;letter-spacing:.04em}.foot .f2,.foot .f3{font-size:10px}.foot a{display:none}.coords{display:none}.leaflet-control-attribution{font-size:9px}.lyr button{padding:5px 7px;font-size:12px}}
+</style>
+<div class="app">
+<header class="top">
+  <img src="img/unsaac.png" alt="Escudo de la UNSAAC">
+  <img src="img/fic.png" alt="Escudo de Ingeniería Civil Cusco">
+  <div class="brand"><h1 id="appTitle">Análisis y simulación de producción de sedimentos</h1><span id="appSub">Facultad de Ingeniería Civil · UNSAAC</span></div>
+  <div class="search">
+    <input id="q" type="search" autocomplete="off" placeholder="Buscar lugar o coordenadas" aria-label="Buscar lugar o coordenadas">
+    <button id="qGo" aria-label="Buscar">⌕</button>
+    <div class="sres" id="qRes"></div>
+  </div>
+</header>
+
+<style>
+.panel{background:var(--card);display:flex;flex-direction:column;border-right:1px solid var(--line);z-index:1000;min-height:0}
+.tabs{display:grid;grid-template-columns:repeat(7,1fr);background:linear-gradient(180deg,#7a1b2f,#5c1323);flex:none}
+.tabs button{border:0;background:none;color:#f1d9dd;padding:8px 1px 7px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:600;border-bottom:3px solid transparent;overflow:hidden}
+.tabs b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tabs button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8}
+.tabs button.on{color:#fff;border-bottom-color:var(--acc);background:#ffffff1a}
+.tabs button:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.tabs b{display:block;font-weight:600}
+.pane{display:none;overflow:auto;padding:16px 18px 28px;flex:1}
+.pane.on{display:block}
+.pane h2{font-size:26px;color:var(--deep);margin-bottom:4px}
+.pane h3{font-size:18px;color:var(--deep);margin:18px 0 8px;display:flex;align-items:center;gap:8px}
+.pane p{margin:6px 0}
+.step{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,#b8324a,#5c1323);color:#fff;font:700 12px Inter,sans-serif}
+.card{background:#fbf8f8;border:1px solid var(--line);border-radius:var(--r);padding:12px;margin:10px 0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:linear-gradient(180deg,#ffffff,#f6eff0);cursor:pointer;font-weight:600;box-shadow:0 1px 2px #5c132314;transition:transform .12s,box-shadow .15s,filter .15s}
+.btn:hover{border-color:var(--river);box-shadow:0 4px 12px #5c132326;transform:translateY(-1px)}
+.btn:active{transform:translateY(0)}
+.btn.primary{background:linear-gradient(135deg,#b8324a 0%,#8f2236 45%,#5c1323 100%);border-color:#6e1a2c;color:#fff;box-shadow:0 3px 10px #7a1b2f55,inset 0 1px 0 #ffffff33}
+.btn.primary:hover{filter:brightness(1.08);box-shadow:0 6px 18px #7a1b2f66,inset 0 1px 0 #ffffff40}
+.btn.blue{background:linear-gradient(180deg,#fff,#fbf1f3);border-color:var(--river);color:var(--river)}
+.btn.gold{background:linear-gradient(135deg,#f6cf72,#d9a23a 55%,#b47b1c);border-color:#b47b1c;color:#3a1d06;box-shadow:0 3px 10px #b47b1c55,inset 0 1px 0 #ffffff66}
+.btn.on{background:linear-gradient(180deg,#fbeef0,#f3dde1);border-color:var(--river);color:var(--deep)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--river);outline-offset:1px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>.btn{flex:1 1 auto}
+.fld{display:flex;flex-direction:column;gap:3px;margin:6px 0;font-size:13px;color:var(--mut)}
+.fld input,.fld select,.fld textarea{font-size:16px;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff;min-height:40px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 10px}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:6px 0}
+.seg label{flex:1;text-align:center;padding:9px 6px;cursor:pointer;font-weight:600;font-size:13.5px;border-right:1px solid var(--line)}
+.seg label:last-child{border-right:0}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label:has(input:checked){background:linear-gradient(135deg,#a82c43,#6e1a2c);color:#fff}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.kpi{background:#fbf8f8;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.kpi b{display:block;font:700 21px Montserrat,Inter,sans-serif;color:var(--deep)}
+.kpi span{font-size:12px;color:var(--mut)}
+.kpi.big{grid-column:span 3;background:linear-gradient(135deg,#8f2236,#5c1323 70%,#45101b);color:#fff;border:0;box-shadow:0 6px 18px #5c132340}
+.kpi.big b{color:#fff;font-size:30px}.kpi.big span{color:#f1d9dd}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:6px 7px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{background:#f6ecee;color:var(--deep);font-weight:600;position:sticky;top:0}
+td:first-child,th:first-child{text-align:left}
+td input{width:58px;min-height:32px;border:1px solid var(--line);border-radius:6px;padding:3px 5px;font-size:14px;text-align:right}
+#inTab td{padding:4px 3px}#inTab td .mini{width:22px;height:28px;margin-left:1px}
+#inTab td:first-child{max-width:92px;overflow:hidden;text-overflow:ellipsis}
+td input.name{width:110px;text-align:left}
+td .mini{border:0;background:#f6e7e9;color:var(--deep);border-radius:6px;width:28px;height:28px;cursor:pointer;font-weight:700}
+.tot td{font-weight:700;background:#f8f1f2}
+.chip{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--mut);margin-top:4px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-2px}
+.chart text{font-size:11px;fill:var(--mut)}.chart .lab{font-size:12px;fill:var(--ink)}
+.chart .grid{stroke:#efe6e7}.chart .vline{stroke:var(--river);stroke-dasharray:4 3}
+.bars .bar{display:grid;grid-template-columns:92px minmax(0,1fr) 92px;gap:8px;align-items:center;font-size:13px;margin:4px 0}
+.bars .bt{background:#f5eeef;height:14px;border-radius:7px;overflow:hidden}
+.bars .bt b{display:block;height:100%;border-radius:7px}
+.bars .bv{text-align:right;font-weight:600}
+.tornado .trow{display:grid;grid-template-columns:150px minmax(0,1fr) 112px;gap:8px;align-items:center;font-size:12.5px;margin:5px 0}
+.tornado .tt{position:relative;height:18px;background:#f7f1f2;border-radius:4px}
+.tornado .tt b{position:absolute;top:2px;bottom:2px;border-radius:3px}
+.tornado .neg{background:#5c7fa3}.tornado .pos{background:var(--acc)}
+.tornado .tt i{position:absolute;left:50%;top:-2px;bottom:-2px;border-left:1px solid #8aa}
+.tornado .tv{text-align:right;color:var(--mut)}
+.tcap{font-size:12px;color:var(--mut);text-align:center}
+.note{font-size:13px;color:var(--mut);border-left:3px solid var(--sand);padding:4px 10px;margin:10px 0;background:#fdf8ef}
+.ok{color:var(--ok)}.err{color:var(--err)}
+details summary{cursor:pointer;font-weight:600;color:var(--deep)}
+.links{display:grid;gap:6px;margin:8px 0}
+.links a{display:flex;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;text-decoration:none;color:var(--ink);font-size:13.5px}
+.links a span{color:var(--mut);font-size:12px}
+.drop{display:block;border:2px dashed #dcc3c7;border-radius:var(--r);padding:14px;text-align:center;color:var(--mut);cursor:pointer;background:#fdfafa}
+.drop.hover{border-color:var(--river);background:#f6e9eb}
+.empty{padding:22px 10px;text-align:center;color:var(--mut)}
+.empty b{display:block;color:var(--deep);font-size:16px;margin-bottom:4px}
+@media(max-width:600px){.bars .bar{grid-template-columns:70px minmax(0,1fr) 80px}.tornado .trow{grid-template-columns:96px minmax(0,1fr) 92px}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi.big{grid-column:span 2}}
+</style>
+<aside class="panel">
+  <nav class="tabs" role="tablist">
+    <button data-tab="terreno" class="on"><svg viewBox="0 0 24 24"><path d="M3 19l6-10 4 6 3-4 5 8z"/><circle cx="17" cy="6" r="2"/></svg><b>Terreno</b></button>
+    <button data-tab="cuenca"><svg viewBox="0 0 24 24"><path d="M12 3c4 3 7 6 7 10a7 7 0 01-14 0c0-4 3-7 7-10z"/><path d="M12 9v8M9 13l3 4 3-4"/></svg><b>Cuenca</b></button>
+    <button data-tab="epm"><svg viewBox="0 0 24 24"><path d="M4 20h16M6 16l3-5 3 3 4-7 2 3"/></svg><b>Gavrilović</b></button>
+    <button data-tab="sens"><svg viewBox="0 0 24 24"><path d="M4 6h10M4 12h16M4 18h7"/><circle cx="17" cy="6" r="2"/><circle cx="14" cy="18" r="2"/></svg><b>Sensibilidad</b></button>
+    <button data-tab="sim"><svg viewBox="0 0 24 24"><path d="M3 15c3-3 5 3 9 0s6 3 9 0M3 10c3-3 5 3 9 0s6 3 9 0"/></svg><b>Simulación</b></button>
+    <button data-tab="rep"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg><b>Reportes</b></button>
+    <button data-tab="met"><svg viewBox="0 0 24 24"><path d="M4 5h7a3 3 0 013 3v12a3 3 0 00-3-3H4zM20 5h-6"/><path d="M20 5v12h-6"/></svg><b>Método</b></button>
+  </nav>
+
+  <!-- 1 TERRENO -->
+  <section class="pane on" id="p-terreno">
+    <h2>Delimita una cuenca</h2>
+    <p class="muted">Ubica el punto de salida (bocatoma, estación de aforo o confluencia) y elige el terreno. La cuenca se calcula en tu navegador.</p>
+    <h3><span class="step">1</span>Punto de salida</h3>
+    <div class="row"><button class="btn blue" id="pickOutlet">◎ Marcar en el mapa</button><button class="btn" id="toggleCoord">Escribir coordenadas</button></div>
+    <div class="card" id="coordBox" hidden>
+      <div class="seg"><label><input type="radio" name="cmode" value="ll" checked>Lat / Lon</label><label><input type="radio" name="cmode" value="utm">UTM</label></div>
+      <div id="cLL" class="grid2"><label class="fld"><span>Latitud</span><input id="inLat" inputmode="decimal" placeholder="-14.93155"></label><label class="fld"><span>Longitud</span><input id="inLon" inputmode="decimal" placeholder="-71.57526"></label></div>
+      <div id="cUTM" hidden><label class="fld"><span>Sistema</span><select id="inCRS"></select></label><div class="grid2"><label class="fld"><span>Este (m)</span><input id="inE" inputmode="decimal" placeholder="222971"></label><label class="fld"><span>Norte (m)</span><input id="inN" inputmode="decimal" placeholder="8347640"></label></div></div>
+      <button class="btn primary" id="setCoord" style="width:100%">Ubicar punto de salida</button>
+    </div>
+    <p class="small" id="outletInfo">Sin punto de salida.</p>
+
+    <h3><span class="step">2</span>Terreno (DEM)</h3>
+    <div class="seg"><label><input type="radio" name="dsrc" value="auto" checked>Automático · SRTM 30 m</label><label><input type="radio" name="dsrc" value="file">Mi DEM o levantamiento</label></div>
+    <div id="srcAuto" class="small muted">Se descarga solo el terreno necesario (SRTM, NASA/USGS, vía AWS Terrain Tiles) y se amplía hasta cerrar la cuenca. Ideal para cuencas de hasta unos 5 000 km².</div>
+    <div id="srcFile" hidden>
+      <label class="drop" id="drop"><input type="file" id="demFile" accept=".tif,.tiff,.asc,.txt,.csv,.xyz" hidden><b>Arrastra o elige un archivo</b><br><span class="small">GeoTIFF (ALOS PALSAR 12.5 m del ASF, dron, QGIS) · ASCII Grid (.asc) · puntos E,N,Z (.csv, .txt, .xyz) de estación total o GNSS</span></label>
+      <p class="small" id="demInfo"></p>
+    </div>
+    <details class="card"><summary>Opciones</summary>
+      <div class="grid2"><label class="fld"><span>Radio de ajuste al cauce (m)</span><input id="snapR" inputmode="decimal" value="150"></label>
+      <label class="fld"><span>Detalle del DEM automático</span><select id="zoomSel"><option value="auto">Automático</option><option value="13">Fino (≈19 m)</option><option value="12">Normal (≈38 m)</option><option value="11">Rápido (≈76 m)</option></select></label></div>
+    </details>
+    <h3><span class="step">3</span>Delimitar</h3>
+    <button class="btn primary" id="runBasin" style="width:100%;min-height:48px;font-size:17px">Delimitar cuenca</button>
+    <p class="small muted" style="margin-top:10px">Consejo: haz clic sobre el río (en la imagen satelital) y no sobre la ladera. Si un caserío no aparece en el buscador, escribe sus coordenadas.</p>
+  </section>
+
+  <!-- 2 CUENCA -->
+  <section class="pane" id="p-cuenca">
+    <h2>Cuenca y parámetros</h2>
+    <div id="basinEmpty" class="empty"><b>Aún no hay cuenca</b>Delimítala en la pestaña Terreno.</div>
+    <div id="basinBox" hidden>
+      <div class="kpis" id="kpis"></div>
+      <button class="btn gold" id="open3d" style="width:100%;min-height:46px;font-size:16px">⛰ Ver modelo 3D de la cuenca con imagen satelital</button>
+      <h3>Red de drenaje</h3>
+      <label class="fld"><span>Área mínima para formar cauce: <b id="thrLab"></b> km²</span><input type="range" id="thr" min="0" max="100" value="45"></label>
+      <h3>Subcuencas</h3>
+      <div class="row"><button class="btn blue" id="pfaf">Pfafstetter (nivel 1)</button><button class="btn" id="addSub">＋ Punto de subcuenca</button><button class="btn" id="clrSub">Cuenca única</button></div>
+      <p class="small muted">Pfafstetter (método del ANA): divide la cuenca en 9 unidades según los 4 afluentes de mayor área. Para subdividir una unidad, usa ⊞ en la tabla.</p>
+      <div class="scroll"><table id="unitTab"></table></div>
+      <h3>Curva hipsométrica</h3><div id="chHyps"></div>
+      <h3>Pendientes del terreno</h3><div id="chSlope"></div>
+      <h3>Pisos altitudinales</h3>
+      <label class="fld" style="max-width:200px"><span>Intervalo (m)</span><select id="bandStep"><option>200</option><option selected>500</option><option>1000</option></select></label>
+      <div id="chBands"></div>
+      <h3>Descargar</h3>
+      <div class="row"><button class="btn primary" id="dlKMZ">KMZ (Google Earth)</button><button class="btn" id="dlGeo">GeoJSON (QGIS)</button><button class="btn" id="dlCSV">Parámetros CSV</button></div>
+      <p class="small muted" id="demCredit"></p>
+    </div>
+  </section>
+
+  <!-- 3 GAVRILOVIC -->
+  <section class="pane" id="p-epm">
+    <h2>Método de Gavrilović (EPM)</h2>
+    <div id="epmEmpty" class="empty"><b>Primero delimita la cuenca</b>Los parámetros morfométricos (F, O, Lv, D, Isr) se llenan solos.</div>
+    <div id="epmBox" hidden>
+      <div id="climaBox"></div>
+      <p class="muted small">Ingresa t₀ (°C), H (mm/año) y los coeficientes Y, Xa, φ de cada subcuenca. El botón ⋯ abre las tablas de Gavrilović para ponderar por porcentajes, como en IntErO.</p>
+      <div class="scroll"><table id="inTab"></table></div>
+      <div class="row" style="margin-top:8px"><button class="btn" id="exEPM">Valores de ejemplo</button><button class="btn" id="copyFirst">Copiar 1.ª fila a todas</button><button class="btn primary" id="calcEPM">Calcular</button></div>
+      <details class="card"><summary>¿De dónde saco estos datos?</summary><div class="links" id="srcLinks"></div></details>
+      <div id="epmRes" hidden>
+        <div class="kpis" id="epmKpis"></div>
+        <h3>Resultados por subcuenca</h3>
+        <div class="scroll"><table id="resTab"></table></div>
+        <h3>Producción de sedimentos G</h3><div id="chG"></div>
+      </div>
+      <h3>Cálculo distribuido (celda por celda)</h3>
+      <p class="small muted">Opcional. Sube rásteres (GeoTIFF) para que cada celda use su propio valor; si falta un ráster se usa el valor de la tabla. La pendiente siempre es la de cada celda del DEM.</p>
+      <div id="layerBox"></div>
+      <button class="btn blue" id="calcDist" style="width:100%">Calcular celda por celda y ver mapa</button>
+      <div id="distRes"></div>
+    </div>
+  </section>
+
+  <!-- 4 SENSIBILIDAD -->
+  <section class="pane" id="p-sens">
+    <h2>Sensibilidad</h2>
+    <div id="sensEmpty" class="empty"><b>Calcula primero Gavrilović</b>La sensibilidad varía cada parámetro mientras deja fijos los demás.</div>
+    <div id="sensBox" hidden>
+      <div class="card">
+        <div class="fld"><span>Variaciones (%)</span><div class="row" id="pctBox"></div></div>
+        <div class="fld"><span>Parámetros</span><div class="row" id="parBox"></div></div>
+        <div class="seg"><label><input type="radio" name="smode" value="agg" checked>Por subcuenca</label><label><input type="radio" name="smode" value="dist">Celda por celda</label></div>
+        <button class="btn primary" id="runSens" style="width:100%">Analizar sensibilidad</button>
+      </div>
+      <div id="sensRes"></div>
+      <h3>Correlación de Spearman entre subcuencas</h3>
+      <div class="seg"><label><input type="radio" name="spt" value="Gk" checked>vs G/km²</label><label><input type="radio" name="spt" value="G">vs G total</label><label><input type="radio" name="spt" value="Wk">vs W/km²</label></div>
+      <div id="spRes"></div>
+    </div>
+  </section>
+
+  <!-- 5 SIMULACION -->
+  <section class="pane" id="p-sim">
+    <h2>Simulación 2D de sedimentos</h2>
+    <p class="muted small">Modelo básico de flujo (aguas someras, inercial local) y arrastre de fondo (Meyer-Peter y Müller + Exner). Sirve para ver dónde se deposita el sedimento frente a una estructura y cómo cambia el lecho a lo largo de un año, en time-lapse.</p>
+    <h3><span class="step">1</span>Zona a simular</h3>
+    <div class="row"><button class="btn blue" id="simEx">Tramo de ejemplo con barraje</button><button class="btn" id="simCrop">Recortar del terreno cargado</button></div>
+    <p class="small muted">Para una bocatoma usa el DEM del dron o del levantamiento (pestaña Terreno → Mi DEM). El SRTM de 30 m es muy grueso para estructuras.</p>
+    <div id="simCfg" hidden>
+      <h3><span class="step">2</span>Caudales</h3>
+      <div class="seg"><label><input type="radio" name="simMode" value="anual" checked>Período mensual</label><label><input type="radio" name="simMode" value="evento">Evento constante</label></div>
+      <div id="qAnual"><div class="grid2"><label class="fld"><span>Mes de inicio</span><select id="simM0"></select></label><label class="fld"><span>Duración</span><select id="simNM"></select></label></div><div class="grid3" id="qMonths"></div><p class="small muted" id="qNote">Caudales de ejemplo (m³/s). Reemplázalos por los de tu estación o estudio.</p></div>
+      <div id="qEvento" hidden class="grid2"><label class="fld"><span>Caudal Q (m³/s)</span><input id="qEv" inputmode="decimal" value="20"></label><label class="fld"><span>Duración (horas)</span><input id="qEvH" inputmode="decimal" value="24"></label></div>
+      <label class="fld"><span>Caudal de captación (m³/s, sale por el punto de captación)</span><input id="qCapt" inputmode="decimal" value="2.5"></label>
+      <h3><span class="step">3</span>Lecho y sedimento</h3>
+      <div class="grid2">
+        <label class="fld"><span>n de Manning del lecho</span><input id="nBed" inputmode="decimal" value="0.040"></label>
+        <label class="fld"><span>n de la estructura (concreto)</span><input id="nStr" inputmode="decimal" value="0.015"></label>
+        <label class="fld"><span>d₅₀ del lecho (mm)</span><input id="d50" inputmode="decimal" value="20"></label>
+        <label class="fld"><span>Densidad del sedimento (kg/m³)</span><input id="rhos" inputmode="decimal" value="2650"></label>
+        <label class="fld"><span>Porosidad</span><input id="por" inputmode="decimal" value="0.40"></label>
+        <label class="fld"><span>θ crítico de Shields</span><input id="thc" inputmode="decimal" value="0.047"></label>
+        <label class="fld"><span>Coeficiente α (MPM)</span><input id="alpha" inputmode="decimal" value="8"></label>
+        <label class="fld"><span>Erosión máxima del lecho (m)</span><input id="maxEro" inputmode="decimal" value="1.5"></label>
+      </div>
+      <label class="fld"><span>Aporte de sedimento por la entrada</span><select id="sedIn"><option value="gavrilovic" selected>Desde Gavrilović: G (m³/año)</option><option value="equil">Equilibrio (capacidad de transporte)</option></select></label>
+      <label class="fld" id="gRow"><span>G que llega al tramo (m³/año) · <i id="gNote">valor de ejemplo; se reemplaza con el G que calcules en Gavrilović</i></span><input id="gYear" inputmode="decimal" value="20000"></label>
+      <details class="card"><summary>Opciones numéricas</summary><div class="grid2">
+        <label class="fld"><span>Aceleración morfológica (MORFAC)</span><input id="morfac" inputmode="decimal" placeholder="automático"></label>
+        <label class="fld"><span>Pendiente en la salida</span><input id="s0" inputmode="decimal" value="0.0035"></label>
+        <label class="fld"><span>Estabilización hidráulica (s)</span><input id="warm" inputmode="decimal" value="1800"></label>
+        <label class="fld"><span>Cambio máx. del lecho por paso (m)</span><input id="maxdz" inputmode="decimal" value="0.05"></label>
+        <label class="fld"><span>Resolución de cálculo</span><select id="simRes"><option value="auto">Automática (año ≈ 3 000 celdas)</option><option value="orig">Original del terreno</option></select></label></div></details>
+      <button class="btn primary" id="openSim" style="width:100%;min-height:48px;font-size:17px">Abrir visor y simular</button>
+    </div>
+  </section>
+
+  <!-- 6 REPORTES -->
+  <section class="pane" id="p-rep">
+    <h2>Reportes</h2>
+    <p class="muted">Incluyen entradas, resultados, fuentes y créditos. Se generan en tu navegador.</p>
+    <div class="links">
+      <a href="#" id="repXLS"><b>Libro Excel (.xlsx)</b><span>Parámetros, Gavrilović, sensibilidad, Spearman y simulación</span></a>
+      <a href="#" id="repPDF"><b>Informe PDF</b><span>Mapa de la cuenca, tablas, gráficos y referencias</span></a>
+      <a href="#" id="repKMZ"><b>Cuenca en KMZ</b><span>Para Google Earth</span></a>
+    </div>
+    <h3>Proyecto</h3>
+    <p class="small muted">Guarda tus datos de entrada para continuar otro día. Al abrirlo se vuelve a delimitar la cuenca con el mismo punto.</p>
+    <div class="row"><button class="btn" id="saveProj">Guardar proyecto (.json)</button><label class="btn" for="openProj">Abrir proyecto</label><input type="file" id="openProj" accept=".json" hidden></div>
+    <label class="fld"><span>Nombre del proyecto (aparece en los reportes)</span><input id="projName" value="Mi cuenca"></label>
+    <label class="fld"><span>Autor(es)</span><input id="projAuthor" placeholder="Nombre del estudiante"></label>
+  </section>
+
+  <!-- 7 METODO -->
+  <section class="pane" id="p-met"></section>
+</aside>
+
+<style>
+#mapwrap{position:relative;min-height:0}
+#map{position:absolute;inset:0;background:#e9e1e2}
+.mapctl{position:absolute;right:12px;top:12px;z-index:900;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+.lyr{background:#fff;border-radius:12px;box-shadow:0 4px 18px #0003;padding:6px;display:flex;gap:4px}
+.lyr button{border:0;background:none;padding:6px 10px;border-radius:8px;cursor:pointer;font-weight:600;font-size:13px;color:var(--mut)}
+.lyr button.on{background:linear-gradient(135deg,#8f2236,#5c1323);color:#fff}
+.ovl{background:#fffffff2;border-radius:12px;box-shadow:0 4px 18px #0003;padding:8px 10px;font-size:13px;min-width:180px}
+.ovl label{display:flex;gap:6px;align-items:center;padding:2px 0;cursor:pointer}
+.hint{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:900;background:var(--deep);color:#fff;padding:9px 16px;border-radius:22px;box-shadow:0 4px 16px #0004;font-weight:600;display:none}
+.hint.on{display:block}
+.cbar{position:absolute;left:12px;bottom:28px;z-index:900;background:#fffffff2;border-radius:10px;box-shadow:0 4px 18px #0003;padding:8px 10px;font-size:12px;display:none;width:230px}
+.cbar.on{display:block}
+.cbar .grad{height:12px;border-radius:6px;margin:4px 0}
+.cbar .ends{display:flex;justify-content:space-between;color:var(--mut)}
+.coords{position:absolute;left:12px;top:12px;z-index:900;background:#5c1323d9;color:#fff;border-radius:8px;padding:4px 9px;font-size:12px;font-variant-numeric:tabular-nums}
+.leaflet-container{font:inherit}
+.out-ico{background:#f2b134;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 2px #5c1323,0 3px 10px #0006}
+.sub-ico{background:#fff;border:3px solid var(--deep);border-radius:50%;box-shadow:0 2px 6px #0005;color:var(--deep);font:700 10px/14px Inter,sans-serif;text-align:center}
+.leaflet-tooltip.lbl{background:#5c1323e6;color:#fff;border:0;font-weight:600;box-shadow:none}
+.leaflet-tooltip.lbl::before{display:none}
+.leaflet-tooltip.ulbl{background:#ffffffe6;color:#5c1323;border:0;border-radius:12px;font:800 13px Montserrat,Inter,sans-serif;padding:2px 8px;box-shadow:0 1px 4px #0005}
+.leaflet-tooltip.ulbl::before{display:none}
+</style>
+<main id="mapwrap">
+  <div id="map"></div>
+  <div class="coords" id="coords">Mueve el cursor sobre el mapa</div>
+  <div class="hint" id="hint"></div>
+  <div class="mapctl">
+    <div class="lyr" id="baseSw"><button data-b="sat" class="on">Satélite</button><button data-b="topo">Topográfico</button><button data-b="osm">Calles</button></div>
+    <div class="ovl" id="ovl" hidden></div>
+  </div>
+  <div class="cbar" id="cbar"></div>
+
+<style>
+#simView{position:absolute;inset:0;z-index:1050;background:#1c1214;color:#e9f3f5;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#simView[hidden]{display:none}
+.sbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;background:#5c1323}
+.sbar .btn{min-height:36px;background:linear-gradient(180deg,#ffffff22,#ffffff0d);border-color:#ffffff33;color:#fff;font-size:13.5px;box-shadow:none}
+.sbar .btn.on{background:linear-gradient(135deg,#f6cf72,#d9a23a);border-color:#d9a23a;color:#3a1d06}
+.sbar .btn.primary{background:linear-gradient(135deg,#f6cf72,#d9a23a 55%,#b47b1c);border-color:#b47b1c;color:#3a1d06}
+.sbar select{background:#ffffff14;color:#fff;border:1px solid #ffffff2a;border-radius:8px;min-height:36px;padding:0 8px}
+.sbar select option{color:#000}
+.sbar .sep{width:1px;height:26px;background:#ffffff33;margin:0 4px}
+.sstage{position:relative;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.shead{display:flex;gap:10px;justify-content:space-between;padding:8px 12px 0;flex-wrap:wrap}
+.scv{flex:1;min-height:0;display:grid;place-items:center;padding:8px}
+#simCanvas{max-width:100%;max-height:100%;image-rendering:pixelated;touch-action:none;cursor:crosshair;box-shadow:0 0 0 1px #ffffff22}
+.sinfo{background:#5c1323e6;border-radius:10px;padding:8px 12px;font-variant-numeric:tabular-nums;font-size:13px;line-height:1.45}
+.sinfo b{font:700 22px Montserrat,Inter,sans-serif;display:block}
+.scb{background:#5c1323e6;border-radius:10px;padding:8px 10px;font-size:12px;width:200px}
+.scb .grad{height:10px;border-radius:5px;margin:4px 0}
+.scb .ends{display:flex;justify-content:space-between;opacity:.8}
+.scharts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:8px 12px 10px;background:#2a1a1d}
+.scharts>div{background:#fff;border-radius:10px;padding:6px 8px;color:var(--ink);min-height:150px}
+.scharts h4{margin:0 0 2px;font:600 13px Inter,sans-serif;color:var(--deep)}
+@media(max-width:900px){.scharts{grid-template-columns:1fr}}
+</style>
+<style>
+#v3View{position:absolute;inset:0;z-index:1060;background:radial-gradient(ellipse at 50% 30%,#3b4a57 0%,#1b2229 70%,#11161a 100%);display:grid;grid-template-rows:auto minmax(0,1fr)}
+#v3View[hidden]{display:none}
+#v3Host{position:relative;min-height:0}
+#v3Host canvas{display:block;width:100%;height:100%;cursor:grab}
+.v3n{position:absolute;right:18px;bottom:18px;width:54px;height:54px;border-radius:50%;background:#ffffffe0;display:grid;place-items:center;font:800 13px Montserrat,sans-serif;color:#5c1323;box-shadow:0 4px 14px #0006;pointer-events:none}
+.v3n i{position:absolute;inset:6px;background:linear-gradient(#c0392b 50%,#2a1a1d 50%);clip-path:polygon(50% 0,62% 50%,50% 100%,38% 50%)}
+.v3n b{position:relative;top:-15px;font-size:10px}
+.v3cap{position:absolute;left:16px;bottom:14px;color:#fff;font-size:12px;opacity:.8;text-shadow:0 1px 3px #000}
+</style>
+  <section id="v3View" hidden>
+    <div class="sbar"><b id="v3Title" style="color:#fff;font-family:Montserrat,sans-serif;margin-right:8px">Modelo 3D</b>
+      <select id="v3Tex" aria-label="Textura"><option value="sat">Imagen satelital</option><option value="relief">Relieve sombreado</option><option value="w">Erosión W (Gavrilović)</option></select>
+      <label style="color:#fff;font-size:13px;display:flex;align-items:center;gap:6px">Exageración vertical <input type="range" id="v3Ex" min="1" max="6" step="0.1" value="2"><b id="v3ExV">2×</b></label>
+      <button class="btn" id="v3Rot">⟳ Girar</button><button class="btn" id="v3Shot">Captura PNG</button><button class="btn" id="v3Rec">● Grabar video</button>
+      <button class="btn" id="v3Close" style="margin-left:auto">✕ Volver al mapa</button></div>
+    <div id="v3Host"><div class="v3n"><i id="v3N"></i></div><div class="v3cap">Arrastra para girar · rueda para acercar · clic derecho para desplazar · Imágenes © Esri, Maxar</div></div>
+  </section>
+  <section id="simView" hidden>
+    <div class="sbar">
+      <button class="btn primary" id="sPlay">▶ Simular</button><button class="btn" id="sReset">↺ Reiniciar</button>
+      <select id="sLayer" aria-label="Capa"><option value="dz">Cambio del lecho Δz</option><option value="h">Tirante</option><option value="v">Velocidad</option><option value="z">Cota del lecho</option></select>
+      <select id="sSpeed" aria-label="Velocidad"><option value="10">Lento</option><option value="40" selected>Normal</option><option value="120">Rápido</option></select>
+      <span class="sep"></span>
+      <button class="btn" id="s3d">⛰ Vista 3D</button><span class="sep"></span><button class="btn" data-tool="struct">▦ Estructura</button><button class="btn" data-tool="erase">⌫ Borrar</button><button class="btn" data-tool="inflow">↦ Entrada</button><button class="btn" data-tool="capt">◉ Captación</button><button class="btn" data-tool="profile">⟋ Perfil</button>
+      <span class="sep"></span>
+      <button class="btn" id="sRec">● Grabar video</button><button class="btn" id="sTif">Δz GeoTIFF</button><button class="btn" id="sCsv">Serie CSV</button>
+      <button class="btn" id="sClose" style="margin-left:auto">✕ Volver al mapa</button>
+    </div>
+    <div class="sstage"><div class="shead"><div class="sinfo" id="sInfo"></div><div class="scb" id="sCb"></div></div><div class="scv"><canvas id="simCanvas"></canvas><div id="sim3d" hidden style="width:100%;height:100%;position:relative"></div></div></div>
+    <div class="scharts"><div><h4>Caudal de entrada</h4><div id="scQ"></div></div><div><h4>Volumen de sedimento en el tramo</h4><div id="scV"></div></div><div><h4>Perfil longitudinal</h4><div id="scP"></div></div></div>
+  </section>
+</main>
+<footer class="foot"><div class="f1"><span id="appFoot">PARA NUESTRA AMADA FACULTAD DE INGENIERÍA CIVIL</span><a href="#" id="footCred">Créditos y fuentes</a></div><div class="f2" id="footIng">Ing. Carlos Hugo Loaiza Schiaffino  ·  Dr. Ing. Edwin Astete Samanez</div><div class="f3" id="footAut">Bach. Luis Antonio Yupayccana Puma  ·  Bach. Alex Rodrigo Palacin La Torre</div></footer>
+</div>
+
+<style>
+.busy{position:fixed;inset:0;z-index:3000;background:#5c132366;display:grid;place-items:center}
+.busy[hidden]{display:none}
+.busy div{background:#fff;border-radius:16px;padding:18px 22px;width:min(380px,90vw);box-shadow:0 20px 50px #0005}
+.busy p{margin:0 0 10px;font-weight:600;color:var(--deep)}
+.busy .pb{height:8px;border-radius:4px;background:#f0e4e6;overflow:hidden}
+.busy .pb i{display:block;height:100%;background:var(--river);width:0;transition:width .2s}
+.busy .pb i.indet{width:40%!important;animation:ind 1.1s infinite linear}
+@keyframes ind{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+#toasts{position:fixed;right:16px;bottom:92px;z-index:3100;display:flex;flex-direction:column;gap:8px;max-width:min(420px,90vw)}
+.toast{background:var(--deep);color:#fff;padding:10px 14px;border-radius:10px;box-shadow:0 8px 24px #0004;font-size:14px;transition:opacity .4s}
+.toast.ok{background:#17603d}.toast.warn{background:#8a5a07}.toast.err{background:#9b1c1c}.toast.out{opacity:0}
+.dlg{position:fixed;inset:0;z-index:3050;background:#5c132380;display:grid;place-items:center;padding:16px}
+.dlg[hidden]{display:none}
+.dlg>div{background:#fff;border-radius:16px;width:min(620px,100%);max-height:90vh;display:flex;flex-direction:column;box-shadow:0 20px 60px #0006}
+.dlg header{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line)}
+.dlg header h3{font-size:20px;color:var(--deep)}
+.dlg header button{border:0;background:none;font-size:22px;cursor:pointer;width:40px;height:40px}
+.dlg .body{padding:12px 18px;overflow:auto}
+.dlg footer{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid var(--line)}
+</style>
+<div class="busy" id="busy" hidden><div><p id="busyMsg">Procesando…</p><div class="pb"><i id="busyBar"></i></div></div></div>
+<div id="toasts" aria-live="polite"></div>
+<div class="dlg" id="dlg" hidden><div><header><h3 id="dlgTitle"></h3><button id="dlgClose" aria-label="Cerrar">×</button></header><div class="body" id="dlgBody"></div><footer id="dlgFoot"></footer></div></div>
+
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/proj4.js"></script>
+<script src="vendor/geotiff.js" defer></script>
+<script src="vendor/delaunator.min.js" defer></script>
+<script src="js/core.js" defer></script>
+<script src="js/dem.js" defer></script>
+<script src="js/basin.js" defer></script>
+<script src="js/epm.js" defer></script>
+<script src="js/sens.js" defer></script>
+<script src="js/sim.js" defer></script>
+<script src="js/report.js" defer></script>
+<script src="js/method.js" defer></script>
+<script src="js/clima.js" defer></script>
+<script src="js/view3d.js" defer></script>
+<script src="js/app.js" defer></script>
+<script src="js/simui.js" defer></script>
+</body>
+</html>

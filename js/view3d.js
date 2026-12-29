@@ -1,0 +1,217 @@
+/* Vistas 3D: maqueta de la cuenca con imagen satelital y vista 3D de la simulación (three.js) */
+'use strict';
+(function (S) {
+  const V = S.V3 = {};
+  const G = S.G, $ = S.$;
+
+  /* ---------- motor 3D genérico de terreno ---------- */
+  class Terrain3D {
+    constructor(host) {
+      this.host = host;
+      this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+      this.renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+      this.renderer.outputEncoding = THREE.sRGBEncoding;
+      host.appendChild(this.renderer.domElement);
+      this.scene = new THREE.Scene();
+      this.camera = new THREE.PerspectiveCamera(38, 1, 1, 100000);
+      this.controls = new THREE.OrbitControls(this.camera, this.renderer.domElement);
+      this.controls.enableDamping = true; this.controls.dampingFactor = 0.08; this.controls.maxPolarAngle = Math.PI * 0.49;
+      this.scene.add(new THREE.HemisphereLight(0xffffff, 0x6b5a4a, 0.75));
+      const sun = new THREE.DirectionalLight(0xffffff, 0.75); sun.position.set(-1, 1.4, -0.8); this.scene.add(sun);
+      this.exag = 2; this.running = true;
+      this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(host);
+      const loop = () => { if (!this.running) return; this.controls.update(); this.renderer.render(this.scene, this.camera); this.onFrame && this.onFrame(); this.raf = requestAnimationFrame(loop); };
+      this.raf = requestAnimationFrame(loop);
+    }
+    resize() { const w = this.host.clientWidth, h = this.host.clientHeight; if (!w || !h) return; this.renderer.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
+    // malla regular nx×ny con separación d (m); z: Float32Array (NaN = sin dato)
+    build(nx, ny, d, z, opt = {}) {
+      this.clear();
+      this.nx = nx; this.ny = ny; this.d = d;
+      let zmin = Infinity, zmax = -Infinity; for (const v of z) if (v === v) { if (v < zmin) zmin = v; if (v > zmax) zmax = v; }
+      this.zmin = zmin; this.zmax = zmax;
+      const W = (nx - 1) * d, H = (ny - 1) * d; this.size = Math.max(W, H);
+      this.k = 1000 / this.size; // escala de la escena
+      const pos = new Float32Array(nx * ny * 3), uv = new Float32Array(nx * ny * 2);
+      for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) { const i = r * nx + c; pos[i * 3] = (c * d - W / 2) * this.k; pos[i * 3 + 2] = (r * d - H / 2) * this.k; uv[i * 2] = opt.uv ? opt.uv[i * 2] : c / (nx - 1); uv[i * 2 + 1] = opt.uv ? opt.uv[i * 2 + 1] : 1 - r / (ny - 1); }
+      const idx = []; for (let r = 0; r < ny - 1; r++) for (let c = 0; c < nx - 1; c++) { const a = r * nx + c, b = a + 1, e = a + nx, f = e + 1; idx.push(a, e, b, b, e, f); }
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx);
+      if (opt.colors) geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(nx * ny * 3), 3));
+      this.geo = geo; this.z = z;
+      this.mat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: !!opt.colors, side: THREE.DoubleSide });
+      this.mesh = new THREE.Mesh(geo, this.mat); this.scene.add(this.mesh);
+      // paredes de la maqueta
+      this.skirtGeo = new THREE.BufferGeometry(); this.skirt = new THREE.Mesh(this.skirtGeo, new THREE.MeshLambertMaterial({ color: 0x6b4a3a, side: THREE.DoubleSide })); this.scene.add(this.skirt);
+      this.setZ(z);
+      const dist = 1000 * (opt.dist || 1.25); this.camera.position.set(dist * 0.45, dist * 0.55, dist * 0.85); this.controls.target.set(0, (zmax - zmin) * this.k * this.exag * 0.25, 0); this.camera.near = 1; this.camera.far = 20000; this.camera.updateProjectionMatrix();
+      this.resize();
+    }
+    yOf(v) { return ((v === v ? v : this.zmin) - this.zmin) * this.k * this.exag; }
+    setZ(z) {
+      this.z = z; const pos = this.geo.attributes.position.array, n = this.nx * this.ny;
+      for (let i = 0; i < n; i++) pos[i * 3 + 1] = this.yOf(z[i]);
+      this.geo.attributes.position.needsUpdate = true; this.geo.computeVertexNormals();
+      // paredes
+      const { nx, ny } = this, base = -Math.max(8, (this.zmax - this.zmin) * this.k * this.exag * 0.12), edge = [];
+      for (let c = 0; c < nx; c++) edge.push(c); for (let r = 1; r < ny; r++) edge.push(r * nx + nx - 1); for (let c = nx - 2; c >= 0; c--) edge.push((ny - 1) * nx + c); for (let r = ny - 2; r >= 0; r--) edge.push(r * nx);
+      const sp = new Float32Array(edge.length * 6); edge.forEach((i, k) => { sp[k * 6] = pos[i * 3]; sp[k * 6 + 1] = pos[i * 3 + 1]; sp[k * 6 + 2] = pos[i * 3 + 2]; sp[k * 6 + 3] = pos[i * 3]; sp[k * 6 + 4] = base; sp[k * 6 + 5] = pos[i * 3 + 2]; });
+      const si = []; for (let k = 0; k < edge.length - 1; k++) { const a = k * 2, b = a + 1, c = a + 2, d = a + 3; si.push(a, b, c, c, b, d); }
+      this.skirtGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3)); this.skirtGeo.setIndex(si); this.skirtGeo.computeVertexNormals();
+    }
+    setExag(e) { this.exag = e; this.setZ(this.z); if (this.water) this.setWater(this.wh); }
+    setTexture(canvas) { const t = new THREE.CanvasTexture(canvas); t.encoding = THREE.sRGBEncoding; t.anisotropy = this.renderer.capabilities.getMaxAnisotropy(); this.mat.map = t; this.mat.vertexColors = false; this.mat.needsUpdate = true; }
+    setColors(fn) { const col = this.geo.attributes.color.array, n = this.nx * this.ny; for (let i = 0; i < n; i++) { const c = fn(i); col[i * 3] = Math.pow(c[0] / 255, 2.2); col[i * 3 + 1] = Math.pow(c[1] / 255, 2.2); col[i * 3 + 2] = Math.pow(c[2] / 255, 2.2); } this.geo.attributes.color.needsUpdate = true; this.mat.map = null; this.mat.vertexColors = true; this.mat.needsUpdate = true; }
+    setWater(h) {
+      this.wh = h; if (!h) return;
+      if (!this.water) {
+        const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.nx * this.ny * 3), 3)); g2.setIndex(this.geo.index);
+        this.water = new THREE.Mesh(g2, new THREE.MeshPhongMaterial({ color: 0x2f8fd0, transparent: true, opacity: 0.55, shininess: 80, specular: 0x99ccff, side: THREE.DoubleSide, depthWrite: false })); this.scene.add(this.water);
+      }
+      const p = this.water.geometry.attributes.position.array, t = this.geo.attributes.position.array, n = this.nx * this.ny;
+      for (let i = 0; i < n; i++) { p[i * 3] = t[i * 3]; p[i * 3 + 2] = t[i * 3 + 2]; p[i * 3 + 1] = h[i] > 0.01 ? this.yOf(this.z[i] + h[i]) : t[i * 3 + 1] - 0.6; }
+      this.water.geometry.attributes.position.needsUpdate = true; this.water.geometry.computeVertexNormals();
+    }
+    shot() { this.renderer.render(this.scene, this.camera); return this.renderer.domElement.toDataURL('image/png'); }
+    clear() { [this.mesh, this.skirt, this.water].forEach(m => { if (m) { this.scene.remove(m); m.geometry.dispose(); } }); this.mesh = this.skirt = this.water = null; }
+    dispose() { this.running = false; cancelAnimationFrame(this.raf); this.ro.disconnect(); this.clear(); this.renderer.dispose(); this.renderer.domElement.remove(); }
+  }
+  V.Terrain3D = Terrain3D;
+
+  /* ---------- textura satelital (Esri World Imagery) ---------- */
+  const ESRI = (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+  function loadImg(url) { return new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = rej; i.src = url; }); }
+  async function satelliteCanvas(box, maxPx, onProg) {
+    const R = S.R, full = 2 * Math.PI * R; let z = 17;
+    while (z > 3 && (box.mx1 - box.mx0) / (full / (256 * 2 ** z)) > maxPx) z--;
+    const res = full / (256 * 2 ** z);
+    const W = Math.round((box.mx1 - box.mx0) / res), H = Math.round((box.my1 - box.my0) / res);
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d');
+    const tx0 = Math.floor((box.mx0 + Math.PI * R) / (256 * res)), tx1 = Math.floor((box.mx1 + Math.PI * R) / (256 * res));
+    const ty0 = Math.floor((Math.PI * R - box.my1) / (256 * res)), ty1 = Math.floor((Math.PI * R - box.my0) / (256 * res));
+    const jobs = []; for (let y = ty0; y <= ty1; y++) for (let x = tx0; x <= tx1; x++) jobs.push([x, y]);
+    let done = 0, fail = 0;
+    const work = async () => { while (jobs.length) { const [x, y] = jobs.shift(); try { const im = await loadImg(ESRI(z, x, y)); const px = (x * 256 * res - Math.PI * R - box.mx0) / res, py = (Math.PI * R - y * 256 * res - box.my1) / -res; ctx.drawImage(im, Math.round(px), Math.round(py)); } catch (e) { fail++; } onProg && onProg(++done / (done + jobs.length)); } };
+    await Promise.all(Array.from({ length: 8 }, work));
+    ctx.getImageData(0, 0, 1, 1); // lanza error si la imagen quedó contaminada (sin CORS)
+    return { cv, z, fail };
+  }
+
+  /* ---------- maqueta 3D de la cuenca ---------- */
+  let T = null;
+  V.openBasin = async () => {
+    const st = S.st; if (!st.units.length) { S.toast('Primero delimita la cuenca.', 'warn'); return; }
+    const g = st.grid, lab = st.labels, nx = g.nx;
+    let r0 = Infinity, r1 = -1, c0 = Infinity, c1 = -1;
+    for (let i = 0; i < lab.length; i++) if (lab[i]) { const r = (i / nx) | 0, c = i - r * nx; if (r < r0) r0 = r; if (r > r1) r1 = r; if (c < c0) c0 = c; if (c > c1) c1 = c; }
+    const pad = Math.round(Math.max(r1 - r0, c1 - c0) * 0.07) + 2;
+    r0 = Math.max(0, r0 - pad); c0 = Math.max(0, c0 - pad); r1 = Math.min(g.ny - 1, r1 + pad); c1 = Math.min(nx - 1, c1 + pad);
+    const step = Math.max(1, Math.ceil(Math.max(r1 - r0, c1 - c0) / 380));
+    const mx = Math.floor((c1 - c0) / step) + 1, my = Math.floor((r1 - r0) / step) + 1;
+    const z = new Float32Array(mx * my), uv = new Float32Array(mx * my * 2), merc = new Float64Array(mx * my * 2);
+    for (let a = 0; a < my; a++) for (let b = 0; b < mx; b++) {
+      const r = r0 + a * step, c = c0 + b * step, k = a * mx + b; z[k] = g.z[r * nx + c];
+      let X = G.cx(g, c), Y = G.cy(g, r); if (g.kind !== 'merc') { const [la, lo] = G.toLL(g, X, Y); [X, Y] = S.merc.fromLL(la, lo); }
+      merc[k * 2] = X; merc[k * 2 + 1] = Y;
+    }
+    let mx0 = Infinity, mx1 = -Infinity, my0 = Infinity, my1 = -Infinity; for (let k = 0; k < mx * my; k++) { mx0 = Math.min(mx0, merc[k * 2]); mx1 = Math.max(mx1, merc[k * 2]); my0 = Math.min(my0, merc[k * 2 + 1]); my1 = Math.max(my1, merc[k * 2 + 1]); }
+    const box = { mx0, mx1, my0, my1 };
+    for (let k = 0; k < mx * my; k++) { uv[k * 2] = (merc[k * 2] - mx0) / (mx1 - mx0); uv[k * 2 + 1] = (merc[k * 2 + 1] - my0) / (my1 - my0); }
+    $('v3View').hidden = false; $('v3Title').textContent = 'Modelo 3D de la cuenca';
+    if (T) T.dispose(); T = new Terrain3D($('v3Host'));
+    const dGround = G.cellSizeM(g) * step;
+    const relief = (st.whole.Hmax - st.whole.Hmin) || 1, size = Math.max(mx, my) * dGround;
+    const ex = +S.clamp(size * 0.1 / relief, 1, 4).toFixed(1); T.exag = ex; $('v3Ex').value = ex; $('v3ExV').textContent = ex + '×';
+    T.build(mx, my, dGround, z, { uv });
+    V._box = box; V._kind = 'basin';
+    await V.texture($('v3Tex').value);
+    V.compass();
+  };
+  // dibuja contornos, ríos y salidas sobre la textura
+  function decorate(cv, box) {
+    const st = S.st, g = st.grid, ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
+    const P = (r, c) => { let X = g.x0 + c * g.res, Y = g.y0 - r * g.res; if (g.kind !== 'merc') { const [la, lo] = G.toLL(g, X, Y); [X, Y] = S.merc.fromLL(la, lo); } return [(X - box.mx0) / (box.mx1 - box.mx0) * W, (box.my1 - Y) / (box.my1 - box.my0) * H]; };
+    const lw = Math.max(2, W / 600);
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    (st.streams.segs || []).forEach(s => { ctx.strokeStyle = 'rgba(90,200,255,.95)'; ctx.lineWidth = lw * (0.4 + 0.5 * s.order / (st.streams.maxOrder || 1)); ctx.beginPath(); s.cells.forEach((i, k) => { const r = (i / g.nx) | 0, c = i - r * g.nx; const [x, y] = P(r + 0.5, c + 0.5); k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke(); });
+    if (st.units.length > 1) st.units.forEach(u => { ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = lw * 0.7; u.p.rings.filter(r => r.area > 0).slice(0, 3).forEach(rg => { ctx.beginPath(); S.B.smooth(rg).forEach((p, k) => { const [x, y] = P(p[0], p[1]); k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath(); ctx.stroke(); }); });
+    ctx.strokeStyle = '#f2b134'; ctx.lineWidth = lw * 1.6; ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = lw * 2;
+    st.whole.rings.filter(r => r.area > 0).slice(0, 5).forEach(rg => { ctx.beginPath(); S.B.smooth(rg).forEach((p, k) => { const [x, y] = P(p[0], p[1]); k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath(); ctx.stroke(); });
+    ctx.shadowBlur = 0;
+    ctx.font = `800 ${Math.round(W / 45)}px Montserrat, Inter, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    if (st.units.length > 1) st.units.forEach(u => { const rg = u.p.rings.find(r => r.area > 0); if (!rg) return; let sr = 0, sc = 0; rg.forEach(p => { sr += p[0]; sc += p[1]; }); const [x, y] = P(sr / rg.length, sc / rg.length); ctx.lineWidth = lw * 2; ctx.strokeStyle = 'rgba(0,0,0,.65)'; ctx.strokeText(u.code, x, y); ctx.fillStyle = '#fff'; ctx.fillText(u.code, x, y); });
+    const o = st.outlet, r = (o / g.nx) | 0, c = o - r * g.nx, [x, y] = P(r + 0.5, c + 0.5);
+    ctx.fillStyle = '#f2b134'; ctx.strokeStyle = '#fff'; ctx.lineWidth = lw; ctx.beginPath(); ctx.arc(x, y, lw * 4, 0, 7); ctx.fill(); ctx.stroke();
+  }
+  V.texture = async (kind) => {
+    if (!T || V._kind !== 'basin') return;
+    const st = S.st, g = st.grid, box = V._box;
+    const reliefCanvas = (w, h, extra) => {
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const ctx = cv.getContext('2d'), im = ctx.createImageData(w, h), px = im.data;
+      const hs = G.hillshadeFn(g), wmap = extra;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const X = box.mx0 + (x + 0.5) / w * (box.mx1 - box.mx0), Y = box.my1 - (y + 0.5) / h * (box.my1 - box.my0);
+        let gx = X, gy = Y; if (g.kind !== 'merc') { const [la, lo] = S.merc.toLL(X, Y); [gx, gy] = G.fromLL(g, la, lo); }
+        const c = Math.floor((gx - g.x0) / g.res), r = Math.floor((g.y0 - gy) / g.res); if (r < 0 || c < 0 || r >= g.ny || c >= g.nx) continue;
+        const i = r * g.nx + c; let col = hs(i); if (!col) continue;
+        if (wmap && wmap[i] === wmap[i]) { const e = S.ramps.erosion((Math.log(Math.max(wmap[i], 1e-6)) - Math.log(st.wRange[0])) / (Math.log(st.wRange[1]) - Math.log(st.wRange[0]) || 1)); const k = Math.max(0.35, (col[0] + col[1] + col[2]) / 600); col = [e[0] * k * 1.3, e[1] * k * 1.3, e[2] * k * 1.3]; }
+        const o = (y * w + x) * 4; px[o] = col[0]; px[o + 1] = col[1]; px[o + 2] = col[2]; px[o + 3] = 255;
+      }
+      ctx.putImageData(im, 0, 0); return cv;
+    };
+    const asp = (box.mx1 - box.mx0) / (box.my1 - box.my0), w = asp >= 1 ? 2048 : Math.round(2048 * asp), h = asp >= 1 ? Math.round(2048 / asp) : 2048;
+    let cv;
+    if (kind === 'sat') {
+      S.busy('Descargando imagen satelital…', 0);
+      try { const r = await satelliteCanvas(box, 2048, p => S.busy('Descargando imagen satelital…', p)); cv = r.cv; if (r.fail) S.toast(`${r.fail} mosaicos de imagen no cargaron; se ven vacíos.`, 'warn'); }
+      catch (e) { S.toast('No se pudo usar la imagen satelital; se muestra el relieve.', 'warn'); cv = reliefCanvas(w, h); }
+      finally { S.busy(null); }
+    } else if (kind === 'w') {
+      if (!st.dist) { S.toast('Primero calcula Gavrilović celda por celda.', 'warn'); $('v3Tex').value = 'sat'; return V.texture('sat'); }
+      cv = reliefCanvas(w, h, st.dist.wSpec);
+    } else cv = reliefCanvas(w, h);
+    decorate(cv, box); T.setTexture(cv);
+  };
+  V.compass = () => { if (!T) return; T.onFrame = () => { const v = new THREE.Vector3(); T.camera.getWorldDirection(v); const a = Math.atan2(v.x, -v.z); $('v3N').style.transform = `rotate(${-a}rad)`; }; };
+
+  /* ---------- vista 3D de la simulación ---------- */
+  let TS = null;
+  V.simMount = (host, wd) => {
+    if (TS) TS.dispose();
+    TS = new Terrain3D(host);
+    let mn = Infinity, mx = -Infinity; for (let i = 0; i < wd.N; i++) if (!wd.wall[i]) { mn = Math.min(mn, wd.z0[i]); mx = Math.max(mx, wd.z0[i]); }
+    const zz = new Float32Array(wd.z); for (let i = 0; i < wd.N; i++) if (wd.wall[i]) zz[i] = NaN;
+    TS.exag = +S.clamp(Math.max(wd.nx, wd.ny) * wd.dx * 0.06 / ((mx - mn) || 1), 1, 6).toFixed(1);
+    TS.build(wd.nx, wd.ny, wd.dx, zz, { colors: true, dist: 0.8 });
+    return TS;
+  };
+  V.simUpdate = (wd, colorFn) => {
+    if (!TS) return;
+    const zz = TS.z; for (let i = 0; i < wd.N; i++) zz[i] = wd.wall[i] ? NaN : wd.z[i];
+    TS.setZ(zz); TS.setColors(colorFn); TS.setWater(wd.h);
+  };
+  V.simUnmount = () => { if (TS) { TS.dispose(); TS = null; } };
+  V.simExag = e => TS && TS.setExag(e);
+  V.simShot = () => TS && TS.shot();
+
+  /* ---------- controles ---------- */
+  V.init = () => {
+    $('v3Close').onclick = () => { $('v3View').hidden = true; if (T) { T.dispose(); T = null; } };
+    $('v3Ex').oninput = () => { $('v3ExV').textContent = $('v3Ex').value + '×'; T && T.setExag(+$('v3Ex').value); };
+    $('v3Tex').onchange = () => V.texture($('v3Tex').value);
+    $('v3Rot').onclick = () => { if (!T) return; T.controls.autoRotate = !T.controls.autoRotate; T.controls.autoRotateSpeed = 1.2; $('v3Rot').classList.toggle('on', T.controls.autoRotate); };
+    $('v3Shot').onclick = async () => { if (!T) return; const url = T.shot(); const b = await (await fetch(url)).blob(); S.download('modelo_3d_cuenca.png', b); };
+    let rec = null, chunks = [];
+    $('v3Rec').onclick = () => {
+      if (!T) return;
+      if (rec && rec.state === 'recording') { rec.stop(); return; }
+      try {
+        const mt = ['video/webm;codecs=vp9', 'video/webm'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
+        rec = new MediaRecorder(T.renderer.domElement.captureStream(30), mt ? { mimeType: mt, videoBitsPerSecond: 8e6 } : undefined); chunks = [];
+        rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+        rec.onstop = () => { $('v3Rec').classList.remove('on'); $('v3Rec').textContent = '● Grabar video'; S.download('recorrido_3d_cuenca.webm', new Blob(chunks, { type: 'video/webm' })); };
+        rec.start(500); $('v3Rec').classList.add('on'); $('v3Rec').textContent = '■ Detener video';
+        if (!T.controls.autoRotate) $('v3Rot').click();
+      } catch (e) { S.toast('Este navegador no permite grabar video.', 'err'); }
+    };
+  };
+})(window.SED);

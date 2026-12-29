@@ -1,0 +1,60 @@
+{
+  "titulo": "Análisis y simulación de producción de sedimentos",
+  "subtitulo": "Facultad de Ingeniería Civil · UNSAAC",
+  "pie": "PARA NUESTRA AMADA FACULTAD DE INGENIERÍA CIVIL",
+  "autores": "Desarrollado por Bach. Luis Antonio Yupayccana Puma y Bach. Alex Rodrigo Palacin La Torre, Escuela Profesional de Ingeniería Civil, UNSAAC (2026).",
+  "enlace_facultad": "",
+  "mapa_inicio": {
+    "lat": -14.45,
+    "lon": -71.6,
+    "zoom": 8
+  },
+  "aviso": "Herramienta académica de libre acceso. Los resultados son estimaciones; revísalos con criterio técnico y datos de campo.",
+  "cita": "Yupayccana Puma, L. A., y Palacin La Torre, A. R. (2026). Análisis y simulación de producción de sedimentos [Aplicación web]. Facultad de Ingeniería Civil, Universidad Nacional de San Antonio Abad del Cusco.",
+  "clima": {
+    "fuente": "NASA POWER",
+    "anio_inicio": 1991,
+    "anio_fin": "auto",
+    "gradiente_temperatura_C_por_km": -6.5,
+    "nota": "anio_fin = \"auto\" usa siempre el último año completo; también puedes poner un año, por ejemplo 2026"
+  },
+  "enlaces_datos": [
+    {
+      "nombre": "SENAMHI · datos de estaciones",
+      "url": "https://www.senamhi.gob.pe/?p=descarga-datos-hidrometeorologicos",
+      "uso": "H y t₀ de estaciones"
+    },
+    {
+      "nombre": "PISCO (SENAMHI) · lluvia y temperatura en grilla",
+      "url": "https://iridl.ldeo.columbia.edu/SOURCES/.SENAMHI/.HSR/.PISCO/",
+      "uso": "rásteres H y t₀ (requiere cuenta gratuita)"
+    },
+    {
+      "nombre": "NASA POWER · clima mensual",
+      "url": "https://power.larc.nasa.gov/data-access-viewer/",
+      "uso": "descarga automática"
+    },
+    {
+      "nombre": "GEOCATMIN (INGEMMET) · geología",
+      "url": "https://geocatmin.ingemmet.gob.pe/geocatmin/",
+      "uso": "coeficiente Y"
+    },
+    {
+      "nombre": "ESA WorldCover 10 m · cobertura",
+      "url": "https://esa-worldcover.org/es",
+      "uso": "coeficiente Xa"
+    },
+    {
+      "nombre": "ASF · DEM ALOS PALSAR 12.5 m",
+      "url": "https://search.asf.alaska.edu/",
+      "uso": "terreno detallado"
+    },
+    {
+      "nombre": "Global Watersheds (M. Heberger)",
+      "url": "https://mghydro.com/watersheds/",
+      "uso": "comparar la delimitación"
+    }
+  ],
+  "pie_ingenieros": "Ing. Carlos Hugo Loaiza Schiaffino  ·  Dr. Ing. Edwin Astete Samanez",
+  "pie_autores": "Bach. Luis Antonio Yupayccana Puma  ·  Bach. Alex Rodrigo Palacin La Torre"
+}
