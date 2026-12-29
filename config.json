@@ -56,5 +56,10 @@
     }
   ],
   "pie_ingenieros": "Ing. Carlos Hugo Loaiza Schiaffino  ·  Dr. Ing. Edwin Astete Samanez",
-  "pie_autores": "Bach. Luis Antonio Yupayccana Puma  ·  Bach. Alex Rodrigo Palacin La Torre"
+  "pie_autores": "Bach. Luis Antonio Yupayccana Puma  ·  Bach. Alex Rodrigo Palacin La Torre",
+  "acreditacion": "Acreditada internacionalmente por ICACIT",
+  "fotos_encabezado": [
+    "img/hero_facultad.jpg",
+    "img/hero_laboratorio.jpg"
+  ]
 }

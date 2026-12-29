@@ -11,6 +11,9 @@
     try { const r = await fetch('config.json', { cache: 'no-store' }); if (r.ok) c = await r.json(); } catch (e) { }
     st.cfg = Object.assign({}, CFG_DEF, c);
     $('appTitle').textContent = st.cfg.titulo; $('appSub').textContent = st.cfg.subtitulo; $('appFoot').textContent = st.cfg.pie; $('footIng').textContent = st.cfg.pie_ingenieros || ''; $('footAut').textContent = st.cfg.pie_autores || ''; $('footIng').hidden = !st.cfg.pie_ingenieros; $('footAut').hidden = !st.cfg.pie_autores;
+    $('appAcred').textContent = st.cfg.acreditacion || ''; $('appAcred').hidden = !st.cfg.acreditacion;
+    if (Array.isArray(st.cfg.fotos_encabezado) && st.cfg.fotos_encabezado.length) document.querySelector('.hero').innerHTML = st.cfg.fotos_encabezado.filter(f => /^(img\/|https:\/\/)/.test(f)).map((f, i) => `<i class="${i ? '' : 'on'}" style="background-image:url('${S.esc(f)}')"></i>`).join('');
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setInterval(() => { const h = document.querySelectorAll('.hero i'); if (h.length < 2) return; const k = [...h].findIndex(x => x.classList.contains('on')); h[k].classList.remove('on'); h[(k + 1) % h.length].classList.add('on'); }, 7000);
     if (st.cfg.enlace_facultad && /^https:\/\//.test(st.cfg.enlace_facultad)) { const a = document.createElement('a'); a.href = st.cfg.enlace_facultad; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Página de la facultad'; $('footCred').after(a); }
     return st.cfg;
   }
