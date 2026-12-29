@@ -292,9 +292,11 @@
     if (p.sedIn === 'gavrilovic') {
       // G anual (m³/año de sedimento depositado) repartido por mes en proporción a Q²
       const q2 = p.Q.reduce((s, q) => s + q * q, 0) || 1, m = M.monthAt(st), Qm = p.mode === 'evento' ? p.Qevent : p.Q[m];
-      Qs = p.Gyear / (365 * 86400) * (p.mode === 'evento' ? 1 : 12 * Qm * Qm / q2); // m³/s (volumen aparente)
-      const nIn = d.inflow.length || 1;
-      d.inflow.forEach(i => { dz[i] += Qs / nIn / (dx * dx); });
+      Qs = p.Gyear * (p.bedFrac ?? 1) / (365 * 86400) * (p.mode === 'evento' ? 1 : 12 * Qm * Qm / q2); // m³/s (solo la fracción de arrastre de fondo)
+      // se reparte en la franja de entrada (4 celdas hacia aguas abajo) para no formar un montículo puntual
+      if (!d.inBand) { d.inBand = []; d.inflow.forEach(i => { const r = (i / nx) | 0, c = i - r * nx; const sd = c === 0 ? 1 : c === nx - 1 ? -1 : r === 0 ? nx : r === ny - 1 ? -nx : (ux[i] >= 0 ? 1 : -1); for (let k = 0; k < 4; k++) { const j = i + sd * k; if (j >= 0 && j < d.N && !d.wall[j]) d.inBand.push(j); } }); }
+      const nIn = d.inBand.length || 1;
+      d.inBand.forEach(i => { dz[i] += Qs / nIn / (dx * dx); });
     } else {
       d.inflow.forEach(i => { dz[i] = 0; }); // equilibrio: la entrada aporta su capacidad de transporte
     }

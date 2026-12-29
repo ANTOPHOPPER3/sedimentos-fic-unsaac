@@ -337,7 +337,7 @@
   const leg = (items) => '<div class="legend">' + items.map(([c, t, k]) => `<span><i style="background:${c};${k || ''}"></i>${t}</span>`).join('') + '</div>';
   // registro anual: barras con degradado, media, banda ±σ y tendencia de Sen
   C.annualBars = (el, ann, key, o = {}) => {
-    const W = el.clientWidth || 440, H = o.h || 260, m = { l: 54, r: 12, t: 16, b: 44 };
+    const W = el.clientWidth || 440, H = o.h || 270, m = { l: 54, r: 12, t: 16, b: 46 };
     const d = ann.filter(a => isFinite(a[key])); if (!d.length) { el.innerHTML = '<p class="muted small">Sin datos.</p>'; return; }
     const vals = d.map(a => a[key]), mu = mean(vals), s = sd(vals), lo = o.zero ? 0 : Math.min(...vals) * 0.9;
     const yt = axis(lo, Math.max(...vals, mu + (s || 0)), 5), y0 = yt[0], y1 = yt[yt.length - 1];
@@ -352,8 +352,9 @@
       g += `<rect x="${(X(i) + bw * 0.13).toFixed(1)}" y="${Y(v).toFixed(1)}" width="${(bw * 0.74).toFixed(1)}" height="${(H - m.b - Y(v)).toFixed(1)}" rx="${Math.min(4, bw * 0.25).toFixed(1)}" fill="url(#${vg})" filter="url(#${fr.sh})"><title>${a.y}: ${S.fmt(v, o.dec ?? 0)} ${o.unit || ''}</title></rect>`;
       if (o.colors && k !== 1) g += `<circle cx="${(X(i) + bw / 2).toFixed(1)}" cy="${(Y(v) - 6).toFixed(1)}" r="${Math.min(3.6, bw * 0.3).toFixed(1)}" fill="${cols[k]}" stroke="#fff" stroke-width="1"/>`;
     });
-    const step = Math.ceil(n / Math.max(1, Math.floor((W - m.l - m.r) / 34)));
-    ann.forEach((a, i) => { if (i % step === 0) g += tx(X(i) + bw / 2, H - m.b + 14, a.y, `text-anchor="end" transform="rotate(-45 ${X(i) + bw / 2} ${H - m.b + 14})"`); });
+    // todos los años en el eje (verticales); si no caben, uno sí y uno no, siempre con el primero y el último
+    const step = bw >= 9 ? 1 : 2, fs = Math.min(10.5, Math.max(8, bw * 0.95));
+    ann.forEach((a, i) => { if (i % step === 0 || i === n - 1) { const x = X(i) + bw / 2 + fs * 0.35; g += `<text x="${x.toFixed(1)}" y="${H - m.b + 6}" fill="#7a6a6d" font-size="${fs.toFixed(1)}" ${FT} text-anchor="end" transform="rotate(-90 ${x.toFixed(1)} ${H - m.b + 6})">${a.y}</text>`; } });
     g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(mu)}" y2="${Y(mu)}" stroke="#8f2236" stroke-width="1.8" stroke-dasharray="7 4"/><rect x="${W - m.r - 92}" y="${Y(mu) - 19}" width="88" height="16" rx="8" fill="#8f2236"/><text x="${W - m.r - 48}" y="${Y(mu) - 7.5}" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="700" ${FT}>media ${S.fmt(mu, o.dec ?? 0)}</text>`;
     const tr = C.trend(ann.map(a => a.y), ann.map(a => a[key]));
     if (tr && o.trend !== false) { const ya = ann[0].y, yb = ann[n - 1].y; g += `<line x1="${X(0) + bw / 2}" x2="${X(n - 1) + bw / 2}" y1="${Y(tr.b + tr.sen * ya)}" y2="${Y(tr.b + tr.sen * yb)}" stroke="#2a1a1d" stroke-width="1.6" opacity="0.7"/>`; }
@@ -363,14 +364,15 @@
   };
   // líneas por año con área en degradado
   C.annualLines = (el, ann, series, o = {}) => {
-    const W = el.clientWidth || 440, H = o.h || 230, m = { l: 50, r: 12, t: 14, b: 32 };
+    const W = el.clientWidth || 440, H = o.h || 250, m = { l: 50, r: 12, t: 14, b: 44 };
     const all = series.flatMap(s => ann.map(a => a[s.k])).filter(isFinite); if (!all.length) { el.innerHTML = '<p class="muted small">Sin datos.</p>'; return; }
     const span = Math.max(...all) - Math.min(...all), pad = span ? span * 0.08 : Math.abs(all[0]) * 0.05 + 0.1;
     const yt = axis(Math.min(...all) - pad, Math.max(...all) + pad, 5), y0 = yt[0], y1 = yt[yt.length - 1];
     const xa = ann[0].y, xb = ann[ann.length - 1].y, X = v => m.l + (v - xa) / (xb - xa || 1) * (W - m.l - m.r), Y = v => H - m.b - (v - y0) / (y1 - y0 || 1) * (H - m.t - m.b);
     const ids = series.map(() => uid()), fr = open(W, H, m);
     let g = fr.s.replace('</defs>', series.map((s, i) => vgrad(ids[i], s.color, s.color, 0.34, 0.02)).join('') + '</defs>') + frame(W, H, m, yt, Y, o.ylab);
-    S.niceTicks(xa, xb, 6).filter(v => v >= xa && v <= xb && Number.isInteger(v)).forEach(v => g += tx(X(v), H - m.b + 15, v, 'text-anchor="middle"'));
+    { const n = xb - xa + 1, px = (W - m.l - m.r) / Math.max(1, n - 1), step = px >= 9 ? 1 : 2, fs = Math.min(10.5, Math.max(8, px * 0.95));
+      for (let y = xa; y <= xb; y++) if ((y - xa) % step === 0 || y === xb) { const x = X(y) + fs * 0.35; g += `<text x="${x.toFixed(1)}" y="${H - m.b + 6}" fill="#7a6a6d" font-size="${fs.toFixed(1)}" ${FT} text-anchor="end" transform="rotate(-90 ${x.toFixed(1)} ${H - m.b + 6})">${y}</text>`; } }
     series.forEach((s, i) => {
       const pts = ann.filter(a => isFinite(a[s.k])); if (!pts.length) return;
       const path = pts.map((a, j) => (j ? 'L' : 'M') + X(a.y).toFixed(1) + ' ' + Y(a[s.k]).toFixed(1)).join('');

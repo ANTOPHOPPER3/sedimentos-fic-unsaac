@@ -62,7 +62,7 @@
     return {
       mode, Q, m0: +$('simM0').value, nm: +$('simNM').value, Qevent: S.num($('qEv').value, 10), durH: S.num($('qEvH').value, 24), Qcapt: S.num($('qCapt').value, 0),
       nBed: S.num($('nBed').value, 0.04), nStr: S.num($('nStr').value, 0.015), d50: S.num($('d50').value, 20), rhos: S.num($('rhos').value, 2650), por: S.num($('por').value, 0.4),
-      thc: S.num($('thc').value, 0.047), alpha: S.num($('alpha').value, 8), maxEro: S.num($('maxEro').value, 1.5), sedIn: $('sedIn').value, Gyear: S.num($('gYear').value, 0),
+      thc: S.num($('thc').value, 0.047), alpha: S.num($('alpha').value, 8), maxEro: S.num($('maxEro').value, 1.5), sedIn: $('sedIn').value, Gyear: S.num($('gYear').value, 0), bedFrac: S.clamp(S.num($('bedFrac').value, 15), 0, 100) / 100,
       morfacUser: S.num($('morfac').value), S0: S.num($('s0').value, 0.0035), warm: S.num($('warm').value, 900), maxdz: S.num($('maxdz').value, 0.02), sediment: true, repose: 32
     };
   }
@@ -171,7 +171,9 @@
   let bg = null;
   function makeBg() {
     // relieve sombreado a alta resolución: la cota se interpola de forma bilineal entre celdas, así el fondo se ve nítido y continuo
-    const { nx, ny, z0 } = dom, Ux = Math.max(1, Math.min(8, Math.ceil((cv().width || nx) / nx))), W = nx * Ux, H = ny * Ux;
+    const { nx, ny } = dom, z0 = new Float32Array(dom.N); // relieve suavizado (3×3) para que el sombreado no muestre ruido de celda
+    for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) { let sm = 0, w = 0; for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) { const rr = r + dr, cc = c + dc; if (rr < 0 || cc < 0 || rr >= ny || cc >= nx) continue; const j = rr * nx + cc; if (dom.wall[j]) continue; const k = (dr ? 1 : 2) * (dc ? 1 : 2); sm += dom.z0[j] * k; w += k; } z0[r * nx + c] = w ? sm / w : dom.z0[r * nx + c]; }
+    const Ux = Math.max(1, Math.min(8, Math.ceil((cv().width || nx) / nx))), W = nx * Ux, H = ny * Ux;
     bg = document.createElement('canvas'); bg.width = W; bg.height = H; bg._U = Ux;
     const ctx = bg.getContext('2d'), im = ctx.createImageData(W, H), px = im.data;
     let zmin = Infinity, zmax = -Infinity; for (let i = 0; i < dom.N; i++) if (!dom.wall[i]) { if (z0[i] < zmin) zmin = z0[i]; if (z0[i] > zmax) zmax = z0[i]; }
@@ -188,31 +190,57 @@
     }
     ctx.putImageData(im, 0, 0);
   }
+  // campos para mostrar: sin charcos aislados, sin picos y suavizados (la orilla se ve continua, como en un visor CFD)
+  function dispFields() {
+    const { nx, ny, N } = wd, h = new Float32Array(N), v = new Float32Array(N), comp = new Int32Array(N).fill(-1), q = new Int32Array(N);
+    for (let i = 0; i < N; i++) if (!wd.wall[i]) { h[i] = wd.h[i]; v[i] = Math.hypot(wd.ux[i], wd.uy[i]); }
+    const sizes = [], inflow = new Set(wd.inflow); let big = 0; const keep = new Set();
+    for (let i0 = 0; i0 < N; i0++) {
+      if (comp[i0] >= 0 || h[i0] <= 0.03) continue;
+      const k = sizes.length; let qa = 0, qb = 0, n = 0, hasIn = false; q[qb++] = i0; comp[i0] = k;
+      while (qa < qb) { const i = q[qa++]; n++; if (inflow.has(i)) hasIn = true; const r = (i / nx) | 0, c = i - r * nx;
+        if (c > 0 && comp[i - 1] < 0 && h[i - 1] > 0.03) { comp[i - 1] = k; q[qb++] = i - 1; } if (c < nx - 1 && comp[i + 1] < 0 && h[i + 1] > 0.03) { comp[i + 1] = k; q[qb++] = i + 1; }
+        if (r > 0 && comp[i - nx] < 0 && h[i - nx] > 0.03) { comp[i - nx] = k; q[qb++] = i - nx; } if (r < ny - 1 && comp[i + nx] < 0 && h[i + nx] > 0.03) { comp[i + nx] = k; q[qb++] = i + nx; } }
+      sizes.push(n); if (n > big) big = n; if (hasIn) keep.add(k);
+    }
+    sizes.forEach((n, k) => { if (n >= Math.max(6, big * 0.06)) keep.add(k); });
+    for (let i = 0; i < N; i++) if (comp[i] < 0 || !keep.has(comp[i])) { h[i] = 0; v[i] = 0; }
+    // recorta picos: tirante y velocidad al percentil 99 de las celdas mojadas
+    const wh = [], wv = []; for (let i = 0; i < N; i++) if (h[i] > 0.03) { wh.push(h[i]); wv.push(v[i]); }
+    if (wh.length > 10) { wh.sort((a, b) => a - b); wv.sort((a, b) => a - b); const hc = wh[Math.floor(wh.length * 0.99)], vc = wv[Math.floor(wv.length * 0.99)]; for (let i = 0; i < N; i++) { if (h[i] > hc) h[i] = hc; if (v[i] > vc) v[i] = vc; } }
+    // dos pasadas de suavizado 3×3 (sin mezclar con las paredes)
+    const blur = A => { const B = new Float32Array(N); for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) { const i = r * nx + c; if (wd.wall[i]) continue; let s = 0, w = 0; for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) { const rr = r + dr, cc = c + dc; if (rr < 0 || cc < 0 || rr >= ny || cc >= nx) continue; const j = rr * nx + cc; if (wd.wall[j]) continue; const k = (dr ? 1 : 2) * (dc ? 1 : 2); s += A[j] * k; w += k; } B[i] = w ? s / w : A[i]; } return B; };
+    let hs = blur(blur(h)), vs = blur(blur(v));
+    // donde el agua real es profunda se conserva el valor original (el suavizado solo afina la orilla)
+    for (let i = 0; i < N; i++) if (h[i] > 0.15) { hs[i] = 0.5 * hs[i] + 0.5 * h[i]; vs[i] = 0.5 * vs[i] + 0.5 * v[i]; }
+    return { h: hs, v: vs };
+  }
   function draw() {
     if (!wd || !off) return;
     if (!bg || bg._nx !== dom.nx || bg._v !== dom._v || bg._U !== Math.max(1, Math.min(8, Math.ceil(cv().width / dom.nx)))) { makeBg(); bg._v = dom._v; bg._nx = dom.nx; }
     const { nx, ny, z, h, z0 } = wd, ctx = off.getContext('2d');
     const layer = $('sLayer').value;
+    const D = dispFields();
     let zmin = Infinity, zmax = -Infinity, hmax = 0.05, vmax = 0.2, dzmax = 0.05;
-    for (let i = 0; i < wd.N; i++) { if (wd.wall[i]) continue; if (z[i] < zmin) zmin = z[i]; if (z[i] > zmax) zmax = z[i]; if (h[i] > hmax) hmax = h[i]; const v = Math.hypot(wd.ux[i], wd.uy[i]); if (h[i] > 0.02 && v > vmax) vmax = v; const d = Math.abs(z[i] - z0[i]); if (d > dzmax) dzmax = d; }
+    for (let i = 0; i < wd.N; i++) { if (wd.wall[i]) continue; if (z[i] < zmin) zmin = z[i]; if (z[i] > zmax) zmax = z[i]; if (D.h[i] > hmax) hmax = D.h[i]; if (D.h[i] > 0.03 && D.v[i] > vmax) vmax = D.v[i]; const d = Math.abs(z[i] - z0[i]); if (d > dzmax) dzmax = d; }
     const colOf = (i, hh, vv, zz, dz) => {
-      const wet = S.clamp((hh - 0.005) / 0.06, 0, 1);
-      if (layer === 'h') return hh > 0.005 ? [S.ramps.depth(hh / hmax), 0.82 * wet] : null;
-      if (layer === 'v') return hh > 0.005 ? [S.ramps.vel(vv / vmax), 0.85 * wet] : null;
+      const wet = (t => t * t * (3 - 2 * t))(S.clamp((hh - 0.012) / 0.07, 0, 1));
+      if (layer === 'h') return wet > 0 ? [S.ramps.depth(hh / hmax), 0.82 * wet] : null;
+      if (layer === 'v') return wet > 0 ? [S.ramps.vel(vv / vmax), 0.85 * wet] : null;
       if (layer === 'z') return [S.ramps.terrain((zz - zmin) / (zmax - zmin || 1)), 0.75];
       const ad = Math.abs(dz), fd = S.clamp((ad - 0.002) / 0.02, 0, 1);
       if (ad > 0.002) { const c = S.ramps.div(0.5 + dz / (2 * dzmax)), al = Math.min(0.92, 0.25 + ad / dzmax * 1.4) * fd; return wet > 0 && al < 0.5 ? [mix([110, 170, 214], c, fd), Math.max(al, 0.45 * wet)] : [c, al]; }
-      if (hh > 0.005) return [[110, 170, 214], Math.min(0.55, 0.2 + hh / hmax * 0.5) * wet];
+      if (wet > 0) return [[110, 170, 214], Math.min(0.55, 0.2 + hh / hmax * 0.5) * wet];
       return null;
     };
     if (is3D) {
-      S.V3.simUpdate(wd, layer, { hmax, vmax, dzmax, zmin, zmax });
+      S.V3.simUpdate(wd, layer, { hmax, vmax, dzmax, zmin, zmax }, D);
     } else {
       // capa de resultados a resolución de pantalla, con interpolación bilineal de los valores (no de los colores): bordes suaves y continuos
       const RW = Math.max(nx, Math.min(cv().width, 1100)), RH = Math.max(ny, Math.round(RW * ny / nx));
       if (off.width !== RW || off.height !== RH) { off.width = RW; off.height = RH; }
       const im2 = ctx.createImageData(RW, RH), q = im2.data, sp = new Float32Array(wd.N);
-      for (let i = 0; i < wd.N; i++) sp[i] = Math.hypot(wd.ux[i], wd.uy[i]);
+      sp.set(D.v);
       for (let y = 0; y < RH; y++) {
         const fy = S.clamp((y + 0.5) * ny / RH - 0.5, 0, ny - 1.001), r0 = fy | 0, b = fy - r0;
         for (let xx = 0; xx < RW; xx++) {
@@ -220,7 +248,7 @@
           const ni = (b < 0.5 ? r0 : r0 + 1) * nx + (a < 0.5 ? c0 : c0 + 1);
           const w00 = wd.wall[i] ? 0 : (1 - a) * (1 - b), w10 = wd.wall[i + 1] ? 0 : a * (1 - b), w01 = wd.wall[i + nx] ? 0 : (1 - a) * b, w11 = wd.wall[i + nx + 1] ? 0 : a * b, ws = w00 + w10 + w01 + w11; if (ws < 0.35) { q[o + 3] = 0; continue; }
           const L = A => (A[i] * w00 + A[i + 1] * w10 + A[i + nx] * w01 + A[i + nx + 1] * w11) / ws;
-          const zz = L(z), hh = L(h), r = colOf(ni, hh, L(sp), zz, zz - L(z0));
+          const zz = L(z), hh = L(D.h), r = colOf(ni, hh, L(sp), zz, zz - L(z0));
           if (r) { q[o] = r[0][0]; q[o + 1] = r[0][1]; q[o + 2] = r[0][2]; q[o + 3] = 255 * r[1] * Math.min(1, (ws - 0.35) / 0.4); } else q[o + 3] = 0;
         }
       }
@@ -239,7 +267,7 @@
     // flechas de velocidad
     if (layer === 'v' || layer === 'h') {
       const stp = Math.max(2, Math.round(Math.min(nx, ny) / 18)); x.strokeStyle = '#ffffffd9'; x.lineWidth = 1.4 / K;
-      for (let r = stp / 2 | 0; r < ny; r += stp) for (let cc = stp / 2 | 0; cc < nx; cc += stp) { const i = r * nx + cc; if (h[i] < 0.05) continue; const u = wd.ux[i], v = wd.uy[i], s = Math.hypot(u, v); if (s < 0.05) continue; const L = stp * 0.85 * Math.min(1, s / vmax); const ex = cc + .5 + u / s * L, ey = r + .5 + v / s * L; x.beginPath(); x.moveTo(cc + .5, r + .5); x.lineTo(ex, ey); const ang = Math.atan2(v, u), hl = Math.min(L * 0.4, stp * 0.3); x.lineTo(ex - hl * Math.cos(ang - 0.5), ey - hl * Math.sin(ang - 0.5)); x.moveTo(ex, ey); x.lineTo(ex - hl * Math.cos(ang + 0.5), ey - hl * Math.sin(ang + 0.5)); x.stroke(); }
+      for (let r = stp / 2 | 0; r < ny; r += stp) for (let cc = stp / 2 | 0; cc < nx; cc += stp) { const i = r * nx + cc; if (D.h[i] < 0.08) continue; const u = wd.ux[i], v = wd.uy[i], s = Math.hypot(u, v); if (s < 0.05) continue; const L = stp * 0.85 * Math.min(1, s / vmax); const ex = cc + .5 + u / s * L, ey = r + .5 + v / s * L; x.beginPath(); x.moveTo(cc + .5, r + .5); x.lineTo(ex, ey); const ang = Math.atan2(v, u), hl = Math.min(L * 0.4, stp * 0.3); x.lineTo(ex - hl * Math.cos(ang - 0.5), ey - hl * Math.sin(ang - 0.5)); x.moveTo(ex, ey); x.lineTo(ex - hl * Math.cos(ang + 0.5), ey - hl * Math.sin(ang + 0.5)); x.stroke(); }
     }
     x.restore();
     info(layer, { hmax, vmax, dzmax, zmin, zmax });

@@ -216,8 +216,8 @@
     TS.mat.dispose(); TS.mat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 18, specular: 0x222222, side: THREE.DoubleSide }); TS.mesh.material = TS.mat;
     TS.skirt.material.color.set(0x8a8f94);
     // agua con colores por vértice
-    const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3)); g2.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * 3), 3)); g2.setIndex(TS.geo.index);
-    SU.water = new THREE.Mesh(g2, new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.93, shininess: 110, specular: 0xbbbbbb, side: THREE.DoubleSide, depthWrite: true }));
+    const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3)); g2.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * 4), 4)); g2.setIndex(TS.geo.index);
+    SU.water = new THREE.Mesh(g2, new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 1, shininess: 110, specular: 0xbbbbbb, side: THREE.DoubleSide, depthWrite: false }));
     TS.scene.add(SU.water);
     // caja del dominio, como en los visores CFD
     const W = (NX - 1) * TS.d * TS.k, H = (NY - 1) * TS.d * TS.k, top = (mx - mn) * TS.k * TS.exag * 1.6 + 20, bot = -Math.max(8, (mx - mn) * TS.k * TS.exag * 0.12);
@@ -228,12 +228,18 @@
     TS.exag = Math.max(TS.exag, 2); TS.setZ(TS.z);
     return TS;
   };
-  V.simUpdate = (wd, layer, rs) => {
+  V.simUpdate = (wd, layer, rs, D) => {
     if (!TS || !SU) return;
     const { U, N } = SU;
     upsample(fillWalls(wd.z, wd), wd.nx, wd.ny, U, SU.z);
-    for (let i = 0; i < wd.N; i++) SU.tmp[i] = wd.wall[i] ? 0 : wd.h[i]; upsample(SU.tmp, wd.nx, wd.ny, U, SU.h);
-    for (let i = 0; i < wd.N; i++) SU.tmp[i] = wd.wall[i] ? 0 : Math.hypot(wd.ux[i], wd.uy[i]); upsample(SU.tmp, wd.nx, wd.ny, U, SU.v);
+    // cota de la superficie libre: en las celdas secas se extiende la de las vecinas mojadas, y la orilla queda donde
+    // esa superficie corta el terreno fino (como en los visores CFD)
+    { const nx = wd.nx, ny = wd.ny, eta = SU.eta || (SU.eta = new Float32Array(wd.N)), ok = SU.ok || (SU.ok = new Uint8Array(wd.N));
+      for (let i = 0; i < wd.N; i++) { const hh = D ? D.h[i] : wd.h[i]; ok[i] = !wd.wall[i] && hh > 0.02 ? 1 : 0; eta[i] = ok[i] ? wd.z[i] + hh : NaN; }
+      for (let it = 0; it < 3; it++) { const add = []; for (let i = 0; i < wd.N; i++) { if (eta[i] === eta[i]) continue; const r = (i / nx) | 0, c = i - r * nx; let sm = 0, n = 0; for (const j of [c > 0 ? i - 1 : -1, c < nx - 1 ? i + 1 : -1, r > 0 ? i - nx : -1, r < ny - 1 ? i + nx : -1]) if (j >= 0 && eta[j] === eta[j]) { sm += eta[j]; n++; } if (n) add.push([i, sm / n]); } add.forEach(([i, v]) => eta[i] = v); }
+      for (let i = 0; i < wd.N; i++) SU.tmp[i] = eta[i] === eta[i] ? eta[i] : wd.z[i] - 5; }
+    upsample(SU.tmp, wd.nx, wd.ny, U, SU.h); // aquí SU.h guarda la cota de la superficie (eta)
+    for (let i = 0; i < wd.N; i++) SU.tmp[i] = wd.wall[i] ? 0 : (D ? D.v[i] : Math.hypot(wd.ux[i], wd.uy[i])); upsample(SU.tmp, wd.nx, wd.ny, U, SU.v);
     TS.setZ(SU.z);
     // lecho: gris arena como sólido CFD; Δz o cota según la capa
     const col = TS.geo.attributes.color.array;
@@ -248,18 +254,18 @@
     TS.geo.attributes.color.needsUpdate = true;
     // superficie del agua
     const wp = SU.water.geometry.attributes.position.array, wc = SU.water.geometry.attributes.color.array, tp = TS.geo.attributes.position.array;
-    const opaque = layer === 'v' || layer === 'h';
-    SU.water.material.opacity = opaque ? 0.94 : layer === 'dz' ? 0.32 : 0.6;
+    const opaque = layer === 'v' || layer === 'h', aMax = opaque ? 0.95 : layer === 'dz' ? 0.32 : 0.6;
     for (let i = 0; i < N; i++) {
-      const hh = SU.h[i], wet = hh > 0.012 && SU.wall[i] < 0.5;
+      const hh = SU.h[i] - SU.z[i], t = S.clamp((hh - 0.01) / 0.06, 0, 1), al = t * t * (3 - 2 * t) * (SU.wall[i] < 0.5 ? 1 : 0);
       wp[i * 3] = tp[i * 3]; wp[i * 3 + 2] = tp[i * 3 + 2];
-      wp[i * 3 + 1] = wet ? TS.yOf(SU.z[i] + hh) + 0.05 : tp[i * 3 + 1] - 0.6; // en la orilla la superficie baja hasta el terreno: borde continuo
-      const c = layer === 'v' ? S.ramps.vel(SU.v[i] / (rs.vmax || 1)) : layer === 'h' ? S.ramps.depth(hh / (rs.hmax || 1)) : [70, 150, 215];
-      wc[i * 3] = lin(c[0]); wc[i * 3 + 1] = lin(c[1]); wc[i * 3 + 2] = lin(c[2]);
+      wp[i * 3 + 1] = hh > 0 ? TS.yOf(SU.h[i]) + 0.04 : tp[i * 3 + 1] - 0.6;
+      const c = layer === 'v' ? S.ramps.vel(SU.v[i] / (rs.vmax || 1)) : layer === 'h' ? S.ramps.depth(Math.max(0, hh) / (rs.hmax || 1)) : [70, 150, 215];
+      wc[i * 4] = lin(c[0]); wc[i * 4 + 1] = lin(c[1]); wc[i * 4 + 2] = lin(c[2]); wc[i * 4 + 3] = al * aMax;
+      SU.dep = SU.dep || new Float32Array(N); SU.dep[i] = hh;
     }
     // solo se dibujan los triángulos con al menos un vértice mojado (evita parpadeos sobre las riberas secas)
     const { NX, NY } = SU, idx = SU.idx || (SU.idx = new Uint32Array((NX - 1) * (NY - 1) * 6)); let m = 0;
-    const isW = i => SU.h[i] > 0.012 && SU.wall[i] < 0.5;
+    const isW = i => SU.dep[i] > 0.005 && SU.wall[i] < 0.5;
     for (let r = 0; r < NY - 1; r++) for (let c = 0; c < NX - 1; c++) { const a = r * NX + c, b = a + 1, e = a + NX, f = e + 1; if (isW(a) || isW(b) || isW(e) || isW(f)) { idx[m++] = a; idx[m++] = e; idx[m++] = b; idx[m++] = b; idx[m++] = e; idx[m++] = f; } }
     SU.water.geometry.setIndex(new THREE.BufferAttribute(idx.slice(0, m), 1));
     SU.water.geometry.attributes.position.needsUpdate = true; SU.water.geometry.attributes.color.needsUpdate = true; SU.water.geometry.computeVertexNormals();

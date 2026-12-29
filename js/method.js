@@ -25,6 +25,7 @@
     'Spalevic, V. (2011). Impact of land use on runoff and soil erosion in Polimlje [Tesis doctoral, Universidad de Belgrado].',
     'Spearman, C. (1904). The proof and measurement of association between two things. The American Journal of Psychology, 15(1), 72–101. https://doi.org/10.2307/1412159',
     'Strahler, A. N. (1957). Quantitative analysis of watershed geomorphology. Transactions, American Geophysical Union, 38(6), 913–920. https://doi.org/10.1029/TR038i006p00913',
+    'Turowski, J. M., Rickenmann, D., & Dadson, S. J. (2010). The partitioning of the total sediment load of a river into suspended load and bedload: A review of empirical data. Sedimentology, 57(4), 1126–1146. https://doi.org/10.1111/j.1365-3091.2009.01140.x',
     'Zanaga, D., Van De Kerchove, R., Daems, D., De Keersmaecker, W., Brockmann, C., Kirches, G., ... Arino, O. (2022). ESA WorldCover 10 m 2021 v200. Zenodo. https://doi.org/10.5281/zenodo.7254221',
     'Zippenfenig, P. (2023). Open-Meteo.com Weather API [Software]. Zenodo. https://doi.org/10.5281/ZENODO.7970649',
   ];

@@ -308,7 +308,7 @@ details summary{cursor:pointer;font-weight:600;color:var(--deep)}
         <label class="fld"><span>Erosión máxima del lecho (m)</span><input id="maxEro" inputmode="decimal" value="1.5"></label>
       </div>
       <label class="fld"><span>Aporte de sedimento por la entrada</span><select id="sedIn"><option value="gavrilovic" selected>Desde Gavrilović: G (m³/año)</option><option value="equil">Equilibrio (capacidad de transporte)</option></select></label>
-      <label class="fld" id="gRow"><span>G que llega al tramo (m³/año) · <i id="gNote">valor de ejemplo; se reemplaza con el G que calcules en Gavrilović</i></span><input id="gYear" inputmode="decimal" value="20000"></label>
+      <div id="gRow"><label class="fld"><span>G que llega al tramo (m³/año) · <i id="gNote">valor de ejemplo; se reemplaza con el G que calcules en Gavrilović</i></span><input id="gYear" inputmode="decimal" value="20000"></label><label class="fld"><span>Parte de G que viaja como arrastre de fondo (%) · el resto pasa en suspensión</span><input id="bedFrac" inputmode="decimal" value="15"></label><p class="small muted" style="margin-top:-2px">En ríos de montaña el arrastre de fondo suele ser del 5 al 30 % de la carga total (Turowski et al., 2010). Solo esa parte se deposita en el lecho del tramo.</p></div>
       <details class="card"><summary>Opciones numéricas</summary><div class="grid2">
         <label class="fld"><span>Aceleración morfológica (MORFAC)</span><input id="morfac" inputmode="decimal" placeholder="automático"></label>
         <label class="fld"><span>Pendiente en la salida</span><input id="s0" inputmode="decimal" value="0.0035"></label>
@@ -518,19 +518,19 @@ body.wx-on .coords{display:none}
 <script src="vendor/proj4.js"></script>
 <script src="vendor/geotiff.js" defer></script>
 <script src="vendor/delaunator.min.js" defer></script>
-<script src="js/core.js?v=202612291328" defer></script>
-<script src="js/dem.js?v=202612291328" defer></script>
-<script src="js/basin.js?v=202612291328" defer></script>
-<script src="js/epm.js?v=202612291328" defer></script>
-<script src="js/capas.js?v=202612291328" defer></script>
-<script src="js/sens.js?v=202612291328" defer></script>
-<script src="js/sim.js?v=202612291328" defer></script>
-<script src="js/report.js?v=202612291328" defer></script>
-<script src="js/method.js?v=202612291328" defer></script>
-<script src="js/clima.js?v=202612291328" defer></script>
-<script src="js/windy.js?v=202612291328" defer></script>
-<script src="js/view3d.js?v=202612291328" defer></script>
-<script src="js/app.js?v=202612291328" defer></script>
-<script src="js/simui.js?v=202612291328" defer></script>
+<script src="js/core.js?v=202612291415" defer></script>
+<script src="js/dem.js?v=202612291415" defer></script>
+<script src="js/basin.js?v=202612291415" defer></script>
+<script src="js/epm.js?v=202612291415" defer></script>
+<script src="js/capas.js?v=202612291415" defer></script>
+<script src="js/sens.js?v=202612291415" defer></script>
+<script src="js/sim.js?v=202612291415" defer></script>
+<script src="js/report.js?v=202612291415" defer></script>
+<script src="js/method.js?v=202612291415" defer></script>
+<script src="js/clima.js?v=202612291415" defer></script>
+<script src="js/windy.js?v=202612291415" defer></script>
+<script src="js/view3d.js?v=202612291415" defer></script>
+<script src="js/app.js?v=202612291415" defer></script>
+<script src="js/simui.js?v=202612291415" defer></script>
 </body>
 </html>
