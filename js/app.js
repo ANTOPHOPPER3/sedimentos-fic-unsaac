@@ -21,12 +21,12 @@
   /* =============== mapa =============== */
   let map, bases = {}, lyr = {};
   function initMap(cfg) {
-    map = L.map('map', { zoomControl: true, preferCanvas: true, worldCopyJump: true, doubleClickZoom: false }).setView([cfg.mapa_inicio.lat, cfg.mapa_inicio.lon], cfg.mapa_inicio.zoom);
+    map = L.map('map', { zoomControl: true, preferCanvas: true, worldCopyJump: true, doubleClickZoom: false, maxZoom: 19 }).setView([cfg.mapa_inicio.lat, cfg.mapa_inicio.lon], cfg.mapa_inicio.zoom);
     map.zoomControl.setPosition('bottomright');
     L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
     bases.sat = L.layerGroup([
-      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imágenes © Esri, Maxar, Earthstar Geographics' }),
-      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, opacity: 0.85 })]);
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 17, attribution: 'Imágenes © Esri, Maxar, Earthstar Geographics' }),
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 17, opacity: 0.85 })]);
     bases.topo = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17, attribution: '© OpenStreetMap, SRTM · estilo © OpenTopoMap (CC-BY-SA)' });
     bases.osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© colaboradores de OpenStreetMap' });
     bases.sat.addTo(map);
