@@ -21,7 +21,7 @@
   /* =============== mapa =============== */
   let map, bases = {}, lyr = {};
   function initMap(cfg) {
-    map = L.map('map', { zoomControl: true, preferCanvas: true, worldCopyJump: true }).setView([cfg.mapa_inicio.lat, cfg.mapa_inicio.lon], cfg.mapa_inicio.zoom);
+    map = L.map('map', { zoomControl: true, preferCanvas: true, worldCopyJump: true, doubleClickZoom: false }).setView([cfg.mapa_inicio.lat, cfg.mapa_inicio.lon], cfg.mapa_inicio.zoom);
     map.zoomControl.setPosition('bottomright');
     L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
     bases.sat = L.layerGroup([
@@ -43,6 +43,12 @@
       $('coords').textContent = `${lat.toFixed(5)}, ${lng.toFixed(5)} · UTM ${u.zone} ${S.fmtInt(u.e)} E ${S.fmtInt(u.n)} N${z}`;
     });
     map.on('click', onMapClick);
+    // atajo como Global Watersheds: doble clic sobre un río = punto de salida + delimitación automática
+    map.on('dblclick', e => {
+      if (clickMode || !$('busy').hidden || !$('simView').hidden || !$('v3View').hidden) return;
+      map.closePopup(); const tip = $('dblTip'); if (tip) tip.remove();
+      setOutlet(e.latlng.lat, e.latlng.lng); runBasin();
+    });
   }
   function hint(t) { const h = $('hint'); h.textContent = t || ''; h.classList.toggle('on', !!t); }
   function renderOvl() {

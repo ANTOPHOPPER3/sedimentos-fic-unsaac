@@ -183,6 +183,7 @@ details summary{cursor:pointer;font-weight:600;color:var(--deep)}
     <h2>Delimita una cuenca</h2>
     <p class="muted">Ubica el punto de salida (bocatoma, estación de aforo o confluencia) y elige el terreno. La cuenca se calcula en tu navegador.</p>
     <h3><span class="step">1</span>Punto de salida</h3>
+    <div class="quick"><span>⚡</span><div><b>Lo más rápido: doble clic sobre el río</b>Acércate al río en el mapa y haz doble clic en el punto de salida (bocatoma, estación o confluencia). La cuenca se delimita sola, como en Global Watersheds.</div></div>
     <div class="row"><button class="btn blue" id="pickOutlet">◎ Marcar en el mapa</button><button class="btn" id="toggleCoord">Escribir coordenadas</button></div>
     <div class="card" id="coordBox" hidden>
       <div class="seg"><label><input type="radio" name="cmode" value="ll" checked>Lat / Lon</label><label><input type="radio" name="cmode" value="utm">UTM</label></div>
@@ -348,6 +349,12 @@ details summary{cursor:pointer;font-weight:600;color:var(--deep)}
 .ovl label{display:flex;gap:6px;align-items:center;padding:2px 0;cursor:pointer}
 .hint{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:900;background:var(--deep);color:#fff;padding:9px 16px;border-radius:22px;box-shadow:0 4px 16px #0004;font-weight:600;display:none}
 .hint.on{display:block}
+.dbltip{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);z-index:900;background:linear-gradient(135deg,#8f2236,#5c1323);color:#fff;padding:9px 18px;border-radius:22px;box-shadow:0 6px 18px #0005;font-size:14px;pointer-events:none;white-space:nowrap;animation:tipin .6s ease-out}
+.dbltip b{color:#f6cf72}
+.quick{display:flex;gap:10px;align-items:flex-start;background:linear-gradient(135deg,#fff7e6,#fdf0f2);border:1px solid #f0d9a8;border-radius:12px;padding:10px 12px;margin:6px 0 10px;font-size:13px;color:var(--mut);line-height:1.45}
+.quick span{font-size:20px;line-height:1}.quick b{display:block;color:var(--deep);font-size:14px}
+@keyframes tipin{from{opacity:0;transform:translate(-50%,10px)}}
+body.wx-on .dbltip{display:none}
 .cbar{position:absolute;left:12px;bottom:28px;z-index:900;background:#fffffff2;border-radius:10px;box-shadow:0 4px 18px #0003;padding:8px 10px;font-size:12px;display:none;width:230px}
 .cbar.on{display:block}
 .cbar .grad{height:12px;border-radius:6px;margin:4px 0}
@@ -406,6 +413,7 @@ body.wx-on .coords{display:none}
   <div id="map"></div>
   <div class="coords" id="coords">Mueve el cursor sobre el mapa</div>
   <div class="hint" id="hint"></div>
+  <div class="dbltip" id="dblTip"><b>Doble clic</b> sobre un río para delimitar su cuenca al instante</div>
   <div class="mapctl">
     <div class="lyr" id="baseSw"><button data-b="sat" class="on">Satélite</button><button data-b="topo">Topográfico</button><button data-b="osm">Calles</button></div>
     <div class="lyr wxsw"><button id="wxBtn" title="Viento, lluvia y temperatura en vivo"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8h11a3 3 0 10-3-3M3 12h15a3 3 0 11-3 3M3 16h7"/></svg> Viento y lluvia</button></div>
@@ -502,18 +510,18 @@ body.wx-on .coords{display:none}
 <script src="vendor/proj4.js"></script>
 <script src="vendor/geotiff.js" defer></script>
 <script src="vendor/delaunator.min.js" defer></script>
-<script src="js/core.js?v=202612291239" defer></script>
-<script src="js/dem.js?v=202612291239" defer></script>
-<script src="js/basin.js?v=202612291239" defer></script>
-<script src="js/epm.js?v=202612291239" defer></script>
-<script src="js/sens.js?v=202612291239" defer></script>
-<script src="js/sim.js?v=202612291239" defer></script>
-<script src="js/report.js?v=202612291239" defer></script>
-<script src="js/method.js?v=202612291239" defer></script>
-<script src="js/clima.js?v=202612291239" defer></script>
-<script src="js/windy.js?v=202612291239" defer></script>
-<script src="js/view3d.js?v=202612291239" defer></script>
-<script src="js/app.js?v=202612291239" defer></script>
-<script src="js/simui.js?v=202612291239" defer></script>
+<script src="js/core.js?v=202612291243" defer></script>
+<script src="js/dem.js?v=202612291243" defer></script>
+<script src="js/basin.js?v=202612291243" defer></script>
+<script src="js/epm.js?v=202612291243" defer></script>
+<script src="js/sens.js?v=202612291243" defer></script>
+<script src="js/sim.js?v=202612291243" defer></script>
+<script src="js/report.js?v=202612291243" defer></script>
+<script src="js/method.js?v=202612291243" defer></script>
+<script src="js/clima.js?v=202612291243" defer></script>
+<script src="js/windy.js?v=202612291243" defer></script>
+<script src="js/view3d.js?v=202612291243" defer></script>
+<script src="js/app.js?v=202612291243" defer></script>
+<script src="js/simui.js?v=202612291243" defer></script>
 </body>
 </html>
