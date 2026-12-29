@@ -8,7 +8,7 @@
 <meta name="description" content="Delimitación de cuencas, método de Gavrilović (EPM), análisis de sensibilidad y simulación 2D de sedimentos. Herramienta académica de la Facultad de Ingeniería Civil, UNSAAC.">
 <link rel="icon" href="img/fic.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Raleway:wght@600;700;800&family=Montserrat:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Raleway:wght@600;700;800&family=Montserrat:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="vendor/leaflet.css">
 <style>
 :root{color-scheme:light;--deep:#5c1323;--deep2:#7a1b2f;--river:#8f2236;--c1:#8f2236;--acc:#d9a23a;--water:#1f9ed1;--sand:#d9a23a;--bg:#f7f4f4;--card:#fff;--ink:#2a1a1d;--mut:#6f5e61;--line:#eadfe0;--ok:#1f9d55;--warn:#c27c0e;--err:#c62828;--r:12px}
@@ -27,12 +27,13 @@ code{overflow-wrap:anywhere;background:#f5eeef;padding:1px 4px;border-radius:4px
 </head>
 <body>
 <style>
-.app{display:grid;grid-template-columns:470px minmax(0,1fr);grid-template-rows:64px minmax(0,1fr) auto;height:100vh}
+.app{display:grid;grid-template-columns:470px minmax(0,1fr);grid-template-rows:70px minmax(0,1fr) auto;height:100vh}
 .top{grid-column:1/3;display:flex;align-items:center;gap:14px;padding:0 16px;background:linear-gradient(90deg,#4a0f1c,#7a1b2f);color:#fff;z-index:1001;box-shadow:0 2px 10px #0003;border-bottom:2px solid var(--acc)}
-.top img{height:46px;width:auto;filter:drop-shadow(0 1px 2px #0006)}
-.brand{display:flex;flex-direction:column;gap:2px;min-width:0}
-.brand h1{font-family:Raleway,Montserrat,Inter,sans-serif;font-size:19px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.brand span{font-size:12.5px;opacity:.85;letter-spacing:.04em;font-weight:500}
+.top img{height:54px;width:auto;filter:drop-shadow(0 1px 3px #0007)}
+.brand{display:flex;flex-direction:column;gap:3px;min-width:0}
+.top .logoR{margin-left:4px}
+.brand h1{font-family:'Great Vibes',cursive;font-size:34px;font-weight:400;letter-spacing:.01em;line-height:1;text-shadow:0 2px 6px #0005;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand span{font-size:12px;opacity:.85;letter-spacing:.14em;font-weight:600;text-transform:uppercase}
 .search{margin-left:auto;position:relative;width:min(420px,40vw)}
 .search input{width:100%;height:40px;border-radius:20px;border:0;padding:0 44px 0 16px;background:#ffffff1f;color:#fff;font-size:15px;outline:none}
 .search input::placeholder{color:#ffffffa8}
@@ -45,22 +46,24 @@ code{overflow-wrap:anywhere;background:#f5eeef;padding:1px 4px;border-radius:4px
 .sres div:hover,.sres div.sel{background:#f6e9eb}
 .sres small{display:block;color:var(--mut)}
 .foot{grid-column:1/3;background:linear-gradient(90deg,#4a0f1c,#6e1a2c 50%,#4a0f1c);color:#f6dca6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:5px 10px 6px;font-family:Montserrat,Inter,sans-serif;z-index:1001;border-top:2px solid var(--acc);text-align:center}
-.foot .f1{display:flex;gap:14px;align-items:center;font-weight:800;letter-spacing:.08em;font-size:13px}
+.foot .f1{display:flex;gap:14px;align-items:center}
+.foot #appFoot{font-family:'Great Vibes',cursive;font-size:27px;font-weight:400;letter-spacing:.01em;line-height:1.05;color:#f6dca6;text-shadow:0 1px 4px #0006}
+.foot .f1 a{font-family:Inter,sans-serif}
 .foot .f2,.foot .f3{font-family:Inter,sans-serif;font-size:11.5px;color:#fff;opacity:.92;letter-spacing:.02em;white-space:pre-wrap}
 .foot .f3{opacity:.8}
 .foot a{color:#f2cf8a;font-family:Inter,sans-serif;font-weight:500;letter-spacing:0;font-size:12px}
-@media(max-width:900px){.app{grid-template-columns:1fr;grid-template-rows:auto 42vh minmax(0,1fr) auto}.panel{grid-row:3}#mapwrap{grid-row:2}.top{flex-wrap:wrap;padding:8px 12px;gap:8px 10px}.top img{height:36px}.brand{flex:1}.brand h1{font-size:14px;white-space:normal;letter-spacing:.04em}.brand span{font-size:11px}.search{width:100%;margin-left:0}.search input{height:36px}.foot .f1{font-size:10.5px;letter-spacing:.04em}.foot .f2,.foot .f3{font-size:10px}.foot a{display:none}.coords{display:none}.leaflet-control-attribution{font-size:9px}.lyr button{padding:5px 7px;font-size:12px}}
+@media(max-width:900px){.app{grid-template-columns:1fr;grid-template-rows:auto 42vh minmax(0,1fr) auto}.panel{grid-row:3}#mapwrap{grid-row:2}.top{flex-wrap:wrap;padding:8px 12px;gap:8px 10px}.top img{height:36px}.top .logoR{order:2}.brand{flex:1}.brand h1{font-size:22px;white-space:normal}.search{order:3}.brand span{font-size:11px}.search{width:100%;margin-left:0}.search input{height:36px}.foot #appFoot{font-size:20px}.foot .f2,.foot .f3{font-size:10px}.foot a{display:none}.coords{display:none}.leaflet-control-attribution{font-size:9px}.lyr button{padding:5px 7px;font-size:12px}}
 </style>
 <div class="app">
 <header class="top">
   <img src="img/unsaac.png" alt="Escudo de la UNSAAC">
-  <img src="img/fic.png" alt="Escudo de Ingeniería Civil Cusco">
-  <div class="brand"><h1 id="appTitle">Análisis y simulación de producción de sedimentos</h1><span id="appSub">Facultad de Ingeniería Civil · UNSAAC</span></div>
+  <div class="brand"><h1 id="appTitle">Análisis y Simulación de Producción de Sedimentos</h1><span id="appSub">Facultad de Ingeniería Civil · UNSAAC</span></div>
   <div class="search">
     <input id="q" type="search" autocomplete="off" placeholder="Buscar lugar o coordenadas" aria-label="Buscar lugar o coordenadas">
     <button id="qGo" aria-label="Buscar">⌕</button>
     <div class="sres" id="qRes"></div>
   </div>
+  <img src="img/fic.png" alt="Escudo de Ingeniería Civil Cusco" class="logoR">
 </header>
 
 <style>
@@ -398,7 +401,7 @@ details summary{cursor:pointer;font-weight:600;color:var(--deep)}
     <div class="scharts"><div><h4>Caudal de entrada</h4><div id="scQ"></div></div><div><h4>Volumen de sedimento en el tramo</h4><div id="scV"></div></div><div><h4>Perfil longitudinal</h4><div id="scP"></div></div></div>
   </section>
 </main>
-<footer class="foot"><div class="f1"><span id="appFoot">PARA NUESTRA AMADA FACULTAD DE INGENIERÍA CIVIL</span><a href="#" id="footCred">Créditos y fuentes</a></div><div class="f2" id="footIng">Ing. Carlos Hugo Loaiza Schiaffino  ·  Dr. Ing. Edwin Astete Samanez</div><div class="f3" id="footAut">Bach. Luis Antonio Yupayccana Puma  ·  Bach. Alex Rodrigo Palacin La Torre</div></footer>
+<footer class="foot"><div class="f1"><span id="appFoot">Para nuestra amada Facultad de Ingeniería Civil</span><a href="#" id="footCred">Créditos y fuentes</a></div><div class="f2" id="footIng">Ing. Carlos Hugo Loaiza Schiaffino  ·  Dr. Ing. Edwin Astete Samanez</div><div class="f3" id="footAut">Bach. Luis Antonio Yupayccana Puma  ·  Bach. Alex Rodrigo Palacin La Torre</div></footer>
 </div>
 
 <style>
