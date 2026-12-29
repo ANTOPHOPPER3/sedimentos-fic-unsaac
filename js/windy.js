@@ -127,7 +127,7 @@
       if (ts - lastField > 110) { lastField = ts; drawField(); syncSlider(); }
     } else playLast = 0;
     pctx.globalCompositeOperation = 'destination-in'; pctx.fillStyle = 'rgba(0,0,0,0.9)'; pctx.fillRect(0, 0, view.W, view.H);
-    pctx.globalCompositeOperation = 'source-over'; pctx.strokeStyle = ST.layer === 'temp' ? 'rgba(30,20,25,0.55)' : 'rgba(255,255,255,0.82)'; pctx.lineWidth = 1.15; pctx.beginPath();
+    pctx.globalCompositeOperation = 'source-over'; pctx.strokeStyle = ST.layer === 'temp' ? 'rgba(30,20,25,0.55)' : 'rgba(255,255,255,0.9)'; pctx.lineWidth = 1.35; pctx.beginPath();
     for (const p of parts) {
       const [u, v] = vec(p.x, p.y), nx = p.x + u, ny = p.y + v;
       if (++p.age > p.max || nx < 0 || ny < 0 || nx > view.W || ny > view.H || (Math.abs(u) + Math.abs(v)) < 0.02) { seed(p); continue; }
@@ -179,7 +179,7 @@
   function buildTimeline() {
     const d = ST.data; if (!d || !ui) return;
     const nt = d.times.length - 1, sl = $('wxSl'); sl.max = nt; sl.value = ST.t;
-    let h = ''; d.times.forEach((t, i) => { if (t.getHours() === 0 || i === 0) { const lab = t.toLocaleDateString('es-PE', { weekday: 'short', day: 'numeric' }); h += `<span style="left:${i / nt * 100}%">${lab}</span>`; } });
+    const firstMid = d.times.findIndex(t => t.getHours() === 0); let h = ''; d.times.forEach((t, i) => { if (t.getHours() === 0 || (i === 0 && firstMid > 12)) { const lab = t.toLocaleDateString('es-PE', { weekday: 'short', day: 'numeric' }); h += `<span style="left:${i / nt * 100}%">${lab}</span>`; } });
     h += `<em style="left:${ST.now / nt * 100}%" title="Ahora"></em>`;
     $('wxDays').innerHTML = h; updateBubble();
   }

@@ -63,7 +63,8 @@
     document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'p-' + t));
     if (location.hash.slice(1) !== t) history.replaceState(null, '', '#' + t);
     if (t === 'met') S.Method.render($('p-met'));
-    if (t === 'clima') { S.Clima.render(st); if (!S.Wx.userClosed) setTimeout(() => S.Wx.toggle(true), 120); }
+    if (t === 'clima') { S.Clima.render(st); if (!S.Wx.userClosed && !S.Wx.active) setTimeout(() => { S.Wx.toggle(true); S.Wx.auto = true; }, 120); }
+    else if (S.Wx && S.Wx.active && S.Wx.auto) { S.Wx.toggle(false); S.Wx.auto = false; }
     setTimeout(() => map && map.invalidateSize(), 50);
   }
   S.showTab = showTab;
@@ -540,7 +541,7 @@
     const cfg = await loadCfg();
     initMap(cfg); initSearch();
     document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
-    $('wxBtn').onclick = () => S.Wx.toggle();
+    $('wxBtn').onclick = () => { S.Wx.auto = false; S.Wx.userClosed = false; S.Wx.toggle(); };
     addEventListener('hashchange', () => showTab(location.hash.slice(1)));
     showTab(location.hash.slice(1) || 'terreno');
     $('inCRS').innerHTML = Object.keys(S.CRS).filter(k => k !== 'GEO').map(k => `<option value="${k}" ${k === 'WGS84-19S' ? 'selected' : ''}>${S.CRS_NAMES[k]}</option>`).join('');
