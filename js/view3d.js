@@ -201,74 +201,167 @@
     for (const i of todo) z[i] = src[i];
     return z;
   }
+  // ruido de valor determinista (para texturas naturales sin imágenes)
+  const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+  const vnoise = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf); const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
+  const fbm = (x, y) => vnoise(x, y) * 0.55 + vnoise(x * 2.3, y * 2.3) * 0.3 + vnoise(x * 5.1, y * 5.1) * 0.15;
+  const mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  const COL = { grass: [118, 124, 70], grass2: [156, 148, 92], dry: [170, 154, 108], rock: [128, 122, 114], bed: [118, 108, 94], gravel: [150, 140, 122], sand: [204, 178, 124], scour: [86, 74, 64], conc: [206, 208, 211], wall: [112, 116, 120] };
+  function spriteTex() { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 30); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.55, 'rgba(255,255,255,0.85)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); return t; }
+
   V.simMount = (host, wd) => {
     if (TS) TS.dispose();
-    host.style.background = 'radial-gradient(ellipse at 50% 35%,#f7f9fb 0%,#d9e0e6 55%,#a7b2bb 100%)';
+    host.style.background = 'linear-gradient(180deg,#9cc3e4 0%,#cfe2f1 45%,#eef3f6 75%,#dfe5e9 100%)';
     TS = new Terrain3D(host);
-    const U = Math.max(1, Math.min(8, Math.ceil(320 / Math.max(wd.nx, wd.ny)))), NX = (wd.nx - 1) * U + 1, NY = (wd.ny - 1) * U + 1, N = NX * NY;
-    SU = { U, NX, NY, N, z: new Float32Array(N), z0: new Float32Array(N), h: new Float32Array(N), v: new Float32Array(N), st: new Float32Array(N), wall: new Float32Array(N), tmp: new Float32Array(wd.N) };
+    const U = Math.max(1, Math.min(8, Math.ceil(340 / Math.max(wd.nx, wd.ny)))), NX = (wd.nx - 1) * U + 1, NY = (wd.ny - 1) * U + 1, N = NX * NY;
+    SU = { U, NX, NY, N, z: new Float32Array(N), z0: new Float32Array(N), h: new Float32Array(N), v: new Float32Array(N), st: new Float32Array(N), wall: new Float32Array(N), bank: new Float32Array(N), nz: new Float32Array(N), tmp: new Float32Array(wd.N), wd };
     upsample(fillWalls(wd.z0, wd), wd.nx, wd.ny, U, SU.z0);
     for (let i = 0; i < wd.N; i++) SU.tmp[i] = wd.struct[i] ? 1 : 0; upsample(SU.tmp, wd.nx, wd.ny, U, SU.st);
     for (let i = 0; i < wd.N; i++) SU.tmp[i] = wd.wall[i] ? 1 : 0; upsample(SU.tmp, wd.nx, wd.ny, U, SU.wall);
+    // altura sobre el talweg de cada sección (ribera alta = vegetación)
+    { const alongX = wd.nx >= wd.ny, z0 = fillWalls(wd.z0, wd), bk = new Float32Array(wd.N);
+      if (alongX) for (let c = 0; c < wd.nx; c++) { let m = Infinity; for (let r = 0; r < wd.ny; r++) { const i = r * wd.nx + c; if (!wd.wall[i]) m = Math.min(m, z0[i]); } for (let r = 0; r < wd.ny; r++) bk[r * wd.nx + c] = z0[r * wd.nx + c] - m; }
+      else for (let r = 0; r < wd.ny; r++) { let m = Infinity; for (let c = 0; c < wd.nx; c++) { const i = r * wd.nx + c; if (!wd.wall[i]) m = Math.min(m, z0[i]); } for (let c = 0; c < wd.nx; c++) bk[r * wd.nx + c] = z0[r * wd.nx + c] - m; }
+      upsample(bk, wd.nx, wd.ny, U, SU.bank); }
+    for (let r = 0, i = 0; r < NY; r++) for (let c = 0; c < NX; c++, i++) SU.nz[i] = fbm(c * 0.09, r * 0.09);
     let mn = Infinity, mx = -Infinity; for (let i = 0; i < N; i++) { mn = Math.min(mn, SU.z0[i]); mx = Math.max(mx, SU.z0[i]); }
-    TS.exag = +S.clamp(Math.max(wd.nx, wd.ny) * wd.dx * 0.06 / ((mx - mn) || 1), 1, 6).toFixed(1);
-    TS.build(NX, NY, wd.dx / U, Float32Array.from(SU.z0), { colors: true, dist: 0.9 });
-    TS.mat.dispose(); TS.mat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 18, specular: 0x222222, side: THREE.DoubleSide }); TS.mesh.material = TS.mat;
-    TS.skirt.material.color.set(0x8a8f94);
-    // agua con colores por vértice
+    SU.relief = (mx - mn) || 1;
+    TS.exag = Math.max(2, +S.clamp(Math.max(wd.nx, wd.ny) * wd.dx * 0.06 / SU.relief, 1, 6).toFixed(1));
+    TS.build(NX, NY, wd.dx / U, Float32Array.from(SU.z0), { colors: true, dist: 0.85 });
+    TS.mat.dispose(); TS.mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); TS.mesh.material = TS.mat;
+    TS.skirt.material.color.set(0x7a6552);
+    // agua
     const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3)); g2.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * 4), 4)); g2.setIndex(TS.geo.index);
-    SU.water = new THREE.Mesh(g2, new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 1, shininess: 110, specular: 0xbbbbbb, side: THREE.DoubleSide, depthWrite: false }));
-    TS.scene.add(SU.water);
-    // caja del dominio, como en los visores CFD
-    const W = (NX - 1) * TS.d * TS.k, H = (NY - 1) * TS.d * TS.k, top = (mx - mn) * TS.k * TS.exag * 1.6 + 20, bot = -Math.max(8, (mx - mn) * TS.k * TS.exag * 0.12);
-    const bx = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W, top - bot, H)), new THREE.LineBasicMaterial({ color: 0x5f6b75, transparent: true, opacity: 0.55 }));
-    bx.position.set(0, (top + bot) / 2, 0); TS.scene.add(bx); SU.box = bx;
-    TS.scene.children.filter(o => o.isDirectionalLight).forEach(l => { l.intensity = 1.05; l.position.set(-1.2, 1.1, 0.7); });
-    TS.scene.children.filter(o => o.isHemisphereLight).forEach(l => { l.intensity = 0.5; });
-    TS.exag = Math.max(TS.exag, 2); TS.setZ(TS.z);
+    SU.water = new THREE.Mesh(g2, new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 1, shininess: 140, specular: 0xdde8f0, side: THREE.DoubleSide, depthWrite: false }));
+    SU.water.renderOrder = 2; TS.scene.add(SU.water);
+    // luz de sol y cielo
+    TS.scene.children.filter(o => o.isDirectionalLight).forEach(l => { l.intensity = 1.0; l.color.set(0xfff3e0); l.position.set(-1.1, 1.3, 0.6); });
+    TS.scene.children.filter(o => o.isHemisphereLight).forEach(l => { l.intensity = 0.62; l.color.set(0xcfe6ff); l.groundColor.set(0x6b5a44); });
+    TS.setZ(TS.z);
+    // cobertura vegetal: si el tramo está georreferenciado se sigue la imagen satelital (solo donde se ve vegetación);
+    // en el tramo de ejemplo, apenas algunos arbustos dispersos, como en la puna
+    SU.buildVeg = (probFn) => {
+      if (SU.veg) { SU.veg.forEach(m => { TS.scene.remove(m); m.geometry.dispose(); }); SU.veg = null; }
+      const trees = [], sc = TS.k * (1 + (TS.exag - 1) * 0.3), pos = TS.geo.attributes.position.array;
+      for (let r = 1; r < NY - 1; r++) for (let c = 1; c < NX - 1; c++) { const i = r * NX + c; if (SU.wall[i] > 0.3 || SU.st[i] > 0.2) continue; const pr = probFn(i, c, r); if (pr <= 0 || hash(c * 7 + 3, r * 13 + 5) > pr) continue; trees.push([pos[i * 3] + (hash(c, r) - 0.5) * TS.d * TS.k, pos[i * 3 + 1], pos[i * 3 + 2] + (hash(r, c) - 0.5) * TS.d * TS.k, 1.2 + hash(c * 3, r * 5) * 2.6, hash(c * 11, r * 17), i]); }
+      const nT = Math.min(trees.length, 700); if (!nT) return;
+      const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), nT);
+      const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.18, 1, 5), new THREE.MeshLambertMaterial({ color: 0x6b4a2e }), nT);
+      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color();
+      for (let k = 0; k < nT; k++) { const [x, y, z, hgt, rnd, i] = trees[Math.floor(k * trees.length / nT)], H = hgt * sc, Rr = H * (0.3 + rnd * 0.15);
+        m4.compose(new THREE.Vector3(x, y + H * 0.25, z), q.set(0, 0, 0, 1), new THREE.Vector3(Rr * 0.4, H * 0.5, Rr * 0.4)); trunk.setMatrixAt(k, m4);
+        m4.compose(new THREE.Vector3(x, y + H * 0.6, z), q.setFromEuler(new THREE.Euler(0, rnd * 6, 0)), new THREE.Vector3(Rr, H * 0.42, Rr)); crown.setMatrixAt(k, m4);
+        const sc2 = SU.satCol ? SU.satCol(i) : null; if (sc2) col.setRGB(lin(sc2[0] * 0.8), lin(sc2[1] * 0.85), lin(sc2[2] * 0.7)); else col.setRGB(...mixc([0.13, 0.24, 0.09], [0.32, 0.38, 0.14], rnd)); crown.setColorAt(k, col); }
+      crown.instanceMatrix.needsUpdate = true; if (crown.instanceColor) crown.instanceColor.needsUpdate = true; trunk.instanceMatrix.needsUpdate = true;
+      TS.scene.add(trunk, crown); SU.veg = [crown, trunk];
+    };
+    { const thr = Math.max(0.8, SU.relief * 0.22); SU.buildVeg((i) => { const hb = SU.bank[i]; return hb < thr * 1.2 ? 0 : 0.0045 * (0.4 + SU.nz[i] * 1.2); }); }
+    // imagen satelital del tramo real (Esri World Imagery): colorea las riberas y define dónde hay vegetación
+    if (wd.geo && wd.geo.epsg) (async () => {
+      try {
+        const g = wd.geo, W = wd.nx * g.px, Hh = wd.ny * g.px, cor = [[g.x0, g.y0], [g.x0 + W, g.y0], [g.x0, g.y0 - Hh], [g.x0 + W, g.y0 - Hh]];
+        const toM = ([x, y]) => g.epsg === 3857 ? [x, y] : (() => { const [lo, la] = proj4(`+proj=utm +zone=${g.epsg % 100}${g.epsg > 32700 ? ' +south' : ''} +datum=WGS84 +units=m +no_defs`, S.CRS.GEO, [x, y]); return S.merc.fromLL(la, lo); })();
+        const mc = cor.map(toM), box = { mx0: Math.min(...mc.map(p => p[0])), mx1: Math.max(...mc.map(p => p[0])), my0: Math.min(...mc.map(p => p[1])), my1: Math.max(...mc.map(p => p[1])) };
+        const me = SU, { cv } = await satelliteCanvas(box, 1400); if (SU !== me) return;
+        const im = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, IW = cv.width, IH = cv.height;
+        SU.satCol = (i) => { const c = i % NX, r = (i / NX) | 0, x = Math.min(IW - 1, Math.round(c / (NX - 1) * (IW - 1))), y = Math.min(IH - 1, Math.round(r / (NY - 1) * (IH - 1))), o = (y * IW + x) * 4; return [im[o], im[o + 1], im[o + 2]]; };
+        // índice de verdor (ExG = 2G − R − B): árboles y arbustos solo donde la imagen muestra vegetación densa
+        SU.buildVeg((i) => { const [R, Gc, B] = SU.satCol(i), exg = (2 * Gc - R - B) / (R + Gc + B + 1), dark = 1 - (R + Gc + B) / 765; const sum = R + Gc + B; return exg > 0.07 && Gc > R && Gc > B * 1.1 && sum > 130 && sum < 450 ? S.clamp((exg - 0.07) * 2.5 * dark, 0, 0.45) : 0; });
+        SU.satReady = true; SU.redraw && SU.redraw();
+      } catch (e) { console.warn('Imagen satelital no disponible para el tramo', e); }
+    })();
+    // partículas de sedimento (arrastre por el fondo, del color de la arena)
+    { const NP = 1400, g3 = new THREE.BufferGeometry(); g3.setAttribute('position', new THREE.BufferAttribute(new Float32Array(NP * 3), 3)); g3.setAttribute('color', new THREE.BufferAttribute(new Float32Array(NP * 3), 3));
+      SU.pts = new THREE.Points(g3, new THREE.PointsMaterial({ size: Math.max(2.5, TS.k * 1.6), map: spriteTex(), vertexColors: true, transparent: true, depthWrite: false, alphaTest: 0.05, sizeAttenuation: true }));
+      SU.pts.renderOrder = 3; TS.scene.add(SU.pts);
+      SU.P = { n: NP, x: new Float32Array(NP), y: new Float32Array(NP), life: new Float32Array(NP), set: new Float32Array(NP), alive: new Uint8Array(NP) };
+      TS.onFrame = () => V.simParticles(); }
     return TS;
+  };
+  // avance de las partículas con el campo de velocidad (celdas de cálculo)
+  V._su = () => SU;
+  V.simParticles = () => {
+    if (!SU || !SU.D || !SU.pts) return;
+    const wd = SU.wd, D = SU.D, P = SU.P, nx = wd.nx, ny = wd.ny, pos = SU.pts.geometry.attributes.position.array, col = SU.pts.geometry.attributes.color.array;
+    const spawnCells = (wd.inBand && wd.inBand.length ? wd.inBand : wd.inflow), on = SU.sedOn && spawnCells.length;
+    const W = (SU.NX - 1) * TS.d, H = (SU.NY - 1) * TS.d, dt = SU.running ? 0.9 : 0;
+    let spawn = on && SU.running ? 10 : 0;
+    const samp = (A, fx, fy) => { fx = S.clamp(fx, 0, nx - 1.001); fy = S.clamp(fy, 0, ny - 1.001); const c0 = fx | 0, r0 = fy | 0, a = fx - c0, b = fy - r0, i = r0 * nx + c0; return A[i] * (1 - a) * (1 - b) + A[i + 1] * a * (1 - b) + A[i + nx] * (1 - a) * b + A[i + nx + 1] * a * b; };
+    for (let k = 0; k < P.n; k++) {
+      if (!P.alive[k]) { if (spawn > 0) { const i = spawnCells[(Math.random() * spawnCells.length) | 0]; P.x[k] = i % nx + Math.random() - 0.5; P.y[k] = ((i / nx) | 0) + Math.random() - 0.5; P.life[k] = 0; P.set[k] = 0; P.alive[k] = 1; spawn--; } else { pos[k * 3 + 1] = -1e5; continue; } }
+      const fx = P.x[k], fy = P.y[k], hh = samp(D.h, fx, fy), u = samp(wd.ux, fx, fy), v = samp(wd.uy, fx, fy), sp = Math.hypot(u, v);
+      // se mueve si la corriente supera el umbral; si no, se asienta y se desvanece (depósito)
+      if (hh < 0.03 || sp < 0.35) P.set[k] += dt * 0.012; else { const jit = 0.25 * (Math.random() - 0.5); P.x[k] += (u * 0.12 + jit * 0.3) * dt; P.y[k] += (v * 0.12 + jit * 0.3) * dt; }
+      P.life[k] += dt;
+      if (P.set[k] > 1 || P.x[k] < 0 || P.y[k] < 0 || P.x[k] > nx - 1 || P.y[k] > ny - 1 || P.life[k] > 900) { P.alive[k] = 0; pos[k * 3 + 1] = -1e5; continue; }
+      const zb = samp(wd.z, P.x[k], P.y[k]);
+      pos[k * 3] = (P.x[k] * wd.dx - W / 2) * TS.k; pos[k * 3 + 2] = (P.y[k] * wd.dx - H / 2) * TS.k; pos[k * 3 + 1] = TS.yOf(zb + Math.min(0.25, Math.max(0.02, hh * 0.2))) + 0.6;
+      const f = 1 - Math.min(1, P.set[k]); const c = mixc([0.62, 0.45, 0.24], [0.86, 0.72, 0.46], hash(k, 7)); col[k * 3] = c[0] * (0.6 + 0.4 * f); col[k * 3 + 1] = c[1] * (0.6 + 0.4 * f); col[k * 3 + 2] = c[2] * (0.6 + 0.4 * f);
+    }
+    SU.pts.geometry.attributes.position.needsUpdate = true; SU.pts.geometry.attributes.color.needsUpdate = true;
   };
   V.simUpdate = (wd, layer, rs, D) => {
     if (!TS || !SU) return;
     const { U, N } = SU;
+    SU.wd = wd; SU.D = D; SU.sedOn = !!rs.sedOn; SU.running = !!rs.running;
     upsample(fillWalls(wd.z, wd), wd.nx, wd.ny, U, SU.z);
-    // cota de la superficie libre: en las celdas secas se extiende la de las vecinas mojadas, y la orilla queda donde
-    // esa superficie corta el terreno fino (como en los visores CFD)
     { const nx = wd.nx, ny = wd.ny, eta = SU.eta || (SU.eta = new Float32Array(wd.N)), ok = SU.ok || (SU.ok = new Uint8Array(wd.N));
       for (let i = 0; i < wd.N; i++) { const hh = D ? D.h[i] : wd.h[i]; ok[i] = !wd.wall[i] && hh > 0.02 ? 1 : 0; eta[i] = ok[i] ? wd.z[i] + hh : NaN; }
       for (let it = 0; it < 3; it++) { const add = []; for (let i = 0; i < wd.N; i++) { if (eta[i] === eta[i]) continue; const r = (i / nx) | 0, c = i - r * nx; let sm = 0, n = 0; for (const j of [c > 0 ? i - 1 : -1, c < nx - 1 ? i + 1 : -1, r > 0 ? i - nx : -1, r < ny - 1 ? i + nx : -1]) if (j >= 0 && eta[j] === eta[j]) { sm += eta[j]; n++; } if (n) add.push([i, sm / n]); } add.forEach(([i, v]) => eta[i] = v); }
       for (let i = 0; i < wd.N; i++) SU.tmp[i] = eta[i] === eta[i] ? eta[i] : wd.z[i] - 5; }
-    upsample(SU.tmp, wd.nx, wd.ny, U, SU.h); // aquí SU.h guarda la cota de la superficie (eta)
+    upsample(SU.tmp, wd.nx, wd.ny, U, SU.h);
     for (let i = 0; i < wd.N; i++) SU.tmp[i] = wd.wall[i] ? 0 : (D ? D.v[i] : Math.hypot(wd.ux[i], wd.uy[i])); upsample(SU.tmp, wd.nx, wd.ny, U, SU.v);
     TS.setZ(SU.z);
-    // lecho: gris arena como sólido CFD; Δz o cota según la capa
-    const col = TS.geo.attributes.color.array;
+    const nrm = TS.geo.attributes.normal.array, col = TS.geo.attributes.color.array, dep = SU.dep || (SU.dep = new Float32Array(N));
+    for (let i = 0; i < N; i++) dep[i] = SU.h[i] - SU.z[i];
+    const thr = Math.max(0.8, SU.relief * 0.22);
     for (let i = 0; i < N; i++) {
-      let c = [182, 170, 148];
-      if (SU.wall[i] > 0.5) c = [120, 124, 128];
-      else if (SU.st[i] > 0.5) c = [222, 224, 228];
+      const n = SU.nz[i], d = SU.z[i] - SU.z0[i], slope = 1 - nrm[i * 3 + 1];
+      let c;
+      if (SU.wall[i] > 0.5) c = COL.wall;
+      else if (SU.st[i] > 0.5) c = mixc(COL.conc, [176, 178, 182], n * 0.5);
       else if (layer === 'z') c = S.ramps.terrain((SU.z[i] - rs.zmin) / ((rs.zmax - rs.zmin) || 1));
-      else if (layer === 'dz') { const d = SU.z[i] - SU.z0[i]; if (Math.abs(d) > 0.003) { const k = S.clamp(Math.abs(d) / rs.dzmax * 1.6, 0, 1); const dc = S.ramps.div(0.5 + d / (2 * rs.dzmax)); c = [c[0] + (dc[0] - c[0]) * k, c[1] + (dc[1] - c[1]) * k, c[2] + (dc[2] - c[2]) * k]; } }
+      else {
+        // ribera: pasto que se seca hacia arriba, roca en taludes fuertes; lecho: grava y arena
+        const hb = SU.bank[i] + d, up = S.clamp((hb - thr * 0.35) / (thr * 0.8), 0, 1);
+        const veg = mixc(mixc(COL.grass, COL.grass2, n), COL.dry, S.clamp((hb - thr * 1.6) / (thr * 2), 0, 0.5));
+        const bed = mixc(COL.bed, COL.gravel, n);
+        const sat = SU.satCol ? SU.satCol(i) : null;
+        c = sat ? mixc(sat, bed, dep[i] > -0.05 ? 0.35 : 0) : mixc(bed, veg, up); // tramo real: color de la imagen satelital
+        if (slope > 0.35 && !sat) c = mixc(c, mixc(COL.rock, [150, 144, 134], n), S.clamp((slope - 0.35) * 2.2, 0, 0.85));
+        if (!sat && dep[i] > -0.3 && dep[i] < 0.6 && up > 0.2) c = mixc(c, [104, 92, 70], 0.35); // franja húmeda de la orilla
+        if (d > 0.01) c = mixc(c, mixc(COL.sand, [222, 200, 150], n), S.clamp(d / Math.max(0.15, rs.dzmax * 0.5), 0, 1)); // sedimento depositado
+        else if (d < -0.01) c = mixc(c, COL.scour, S.clamp(-d / Math.max(0.15, rs.dzmax * 0.5), 0, 0.8)); // socavación
+        if (layer === 'dz' && Math.abs(d) > 0.003) { const k = S.clamp(Math.abs(d) / rs.dzmax * 1.6, 0, 1); c = mixc(c, S.ramps.div(0.5 + d / (2 * rs.dzmax)), k); }
+      }
       col[i * 3] = lin(c[0]); col[i * 3 + 1] = lin(c[1]); col[i * 3 + 2] = lin(c[2]);
     }
     TS.geo.attributes.color.needsUpdate = true;
-    // superficie del agua
+    // agua: realista (azul verdoso, más clara en lo somero, espuma blanca donde corre rápido) o por variable
     const wp = SU.water.geometry.attributes.position.array, wc = SU.water.geometry.attributes.color.array, tp = TS.geo.attributes.position.array;
-    const opaque = layer === 'v' || layer === 'h', aMax = opaque ? 0.95 : layer === 'dz' ? 0.32 : 0.6;
+    const real = layer === 'real', opaque = layer === 'v' || layer === 'h', aMax = opaque ? 0.95 : layer === 'dz' ? 0.32 : real ? 0.82 : 0.6;
     for (let i = 0; i < N; i++) {
-      const hh = SU.h[i] - SU.z[i], t = S.clamp((hh - 0.01) / 0.06, 0, 1), al = t * t * (3 - 2 * t) * (SU.wall[i] < 0.5 ? 1 : 0);
+      const hh = dep[i], t = S.clamp((hh - 0.01) / 0.06, 0, 1); let al = t * t * (3 - 2 * t) * (SU.wall[i] < 0.5 ? 1 : 0);
       wp[i * 3] = tp[i * 3]; wp[i * 3 + 2] = tp[i * 3 + 2];
       wp[i * 3 + 1] = hh > 0 ? TS.yOf(SU.h[i]) + 0.04 : tp[i * 3 + 1] - 0.6;
-      const c = layer === 'v' ? S.ramps.vel(SU.v[i] / (rs.vmax || 1)) : layer === 'h' ? S.ramps.depth(Math.max(0, hh) / (rs.hmax || 1)) : [70, 150, 215];
+      let c;
+      if (layer === 'v') c = S.ramps.vel(SU.v[i] / (rs.vmax || 1));
+      else if (layer === 'h') c = S.ramps.depth(Math.max(0, hh) / (rs.hmax || 1));
+      else if (real) {
+        const dd = S.clamp(hh / 1.6, 0, 1), vv = SU.v[i] / (rs.vmax || 1);
+        c = mixc([120, 176, 186], [30, 86, 112], dd);
+        const foam = S.clamp((vv - 0.55) / 0.35, 0, 1) * (0.55 + 0.45 * vnoise(i % SU.NX * 0.35 + (SU.tick || 0) * 0.3, (i / SU.NX | 0) * 0.35));
+        c = mixc(c, [240, 246, 248], foam * 0.85); al = Math.min(1, al * (0.75 + 0.25 * dd + foam * 0.3));
+      } else c = [70, 150, 215];
       wc[i * 4] = lin(c[0]); wc[i * 4 + 1] = lin(c[1]); wc[i * 4 + 2] = lin(c[2]); wc[i * 4 + 3] = al * aMax;
-      SU.dep = SU.dep || new Float32Array(N); SU.dep[i] = hh;
     }
-    // solo se dibujan los triángulos con al menos un vértice mojado (evita parpadeos sobre las riberas secas)
+    SU.tick = (SU.tick || 0) + 1;
     const { NX, NY } = SU, idx = SU.idx || (SU.idx = new Uint32Array((NX - 1) * (NY - 1) * 6)); let m = 0;
-    const isW = i => SU.dep[i] > 0.005 && SU.wall[i] < 0.5;
+    const isW = i => dep[i] > 0.005 && SU.wall[i] < 0.5;
     for (let r = 0; r < NY - 1; r++) for (let c = 0; c < NX - 1; c++) { const a = r * NX + c, b = a + 1, e = a + NX, f = e + 1; if (isW(a) || isW(b) || isW(e) || isW(f)) { idx[m++] = a; idx[m++] = e; idx[m++] = b; idx[m++] = b; idx[m++] = e; idx[m++] = f; } }
     SU.water.geometry.setIndex(new THREE.BufferAttribute(idx.slice(0, m), 1));
     SU.water.geometry.attributes.position.needsUpdate = true; SU.water.geometry.attributes.color.needsUpdate = true; SU.water.geometry.computeVertexNormals();
+    if (SU.pts) SU.pts.visible = layer !== 'z';
   };
   V.simUnmount = () => { if (TS) { TS.dispose(); TS = null; } SU = null; };
   V.simExag = e => TS && TS.setExag(e);

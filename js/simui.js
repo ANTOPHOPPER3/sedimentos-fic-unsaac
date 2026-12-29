@@ -80,7 +80,7 @@
     wd = M.coarsen(dom, F);
     p.smooth = 1;
     sim = M.create(wd, p); sim.nextSer = 0;
-    if (is3D && S.V3) S.V3.simMount($('sim3d'), wd);
+    if (is3D && S.V3) { S.V3.simMount($('sim3d'), wd); S.V3._su().redraw = () => { if (!running) draw(); }; }
     if (!dom.inflow.length) S.toast('Marca la entrada de caudal con la herramienta «↦ Entrada» (dos clics a lo ancho del río, en el borde de aguas arriba).', 'warn', 9000);
   }
   function openViewer() {
@@ -89,7 +89,7 @@
     $('simView').hidden = false;
     if (F > 1) S.toast(`Para recorrer el año completo se calcula con celdas de ${S.fmt(wd.dx, 1)} m (${wd.nx}×${wd.ny}). Puedes cambiarlo en «Resolución de cálculo».`, 'info', 8000); tool = null; document.querySelectorAll('[data-tool]').forEach(x => x.classList.remove('on'));
     setupCanvas(); draw(); charts();
-    if (!is3D && window.WebGLRenderingContext) { $('sLayer').value = 'v'; toggle3D(); }
+    if (!is3D && window.WebGLRenderingContext) { $('sLayer').value = 'real'; toggle3D(); }
   }
   function setupCanvas() {
     const c = cv(), bb = c.parentElement.getBoundingClientRect();
@@ -134,7 +134,7 @@
     $('simCanvas').hidden = is3D; $('sim3d').hidden = !is3D;
     if (is3D) {
       try { S.busy('Preparando la vista 3D…'); await S.need('three.min.js'); await S.need('OrbitControls.js'); } catch (e) { S.toast(e.message, 'err'); is3D = false; return; } finally { S.busy(null); }
-      S.V3.simMount($('sim3d'), wd); draw();
+      S.V3.simMount($('sim3d'), wd); S.V3._su().redraw = () => { if (!running) draw(); }; draw();
     } else S.V3.simUnmount();
   }
   function play() {
@@ -178,13 +178,19 @@
     const ctx = bg.getContext('2d'), im = ctx.createImageData(W, H), px = im.data;
     let zmin = Infinity, zmax = -Infinity; for (let i = 0; i < dom.N; i++) if (!dom.wall[i]) { if (z0[i] < zmin) zmin = z0[i]; if (z0[i] > zmax) zmax = z0[i]; }
     const zat = (fx, fy) => { fx = S.clamp(fx, 0, nx - 1.001); fy = S.clamp(fy, 0, ny - 1.001); const c0 = fx | 0, r0 = fy | 0, a = fx - c0, b = fy - r0, i = r0 * nx + c0; return z0[i] * (1 - a) * (1 - b) + z0[i + 1] * a * (1 - b) + z0[i + nx] * (1 - a) * b + z0[i + nx + 1] * a * b; };
-    const d = 1 / Ux, cs = dom.dx / Ux;
+    const d = 1 / Ux, cs = dom.dx / Ux, alongX = nx >= ny, cmin = new Float32Array(alongX ? nx : ny).fill(Infinity);
+    for (let i = 0; i < dom.N; i++) if (!dom.wall[i]) { const k = alongX ? i % nx : (i / nx) | 0; if (z0[i] < cmin[k]) cmin[k] = z0[i]; }
+    const thr = Math.max(0.8, (zmax - zmin) * 0.22);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const fx = (x + 0.5) / Ux - 0.5, fy = (y + 0.5) / Ux - 0.5, ci = Math.min(nx - 1, Math.max(0, Math.round(fx))), ri = Math.min(ny - 1, Math.max(0, Math.round(fy))), i = ri * nx + ci, o = (y * W + x) * 4;
       if (dom.wall[i]) { px[o] = 40; px[o + 1] = 30; px[o + 2] = 32; px[o + 3] = 255; continue; }
       const zc = zat(fx, fy), dzdx = (zat(fx + d, fy) - zat(fx - d, fy)) / (2 * cs) * 2.5, dzdy = (zat(fx, fy + d) - zat(fx, fy - d)) / (2 * cs) * 2.5;
       let hs = (1 - 0.70711 * (dzdx - dzdy)) / Math.sqrt(1 + dzdx * dzdx + dzdy * dzdy); hs = S.clamp(hs * 0.85 + 0.1, 0, 1);
-      let col = S.ramps.terrain(0.15 + 0.55 * (zc - zmin) / (zmax - zmin || 1)); col = mix(col, [214, 206, 190], 0.5).map(v => v * (0.52 + 0.58 * hs));
+      // colores naturales: lecho de grava en el fondo, pasto en la ribera alta, roca en taludes fuertes
+      const hb = zc - (alongX ? cmin[ci] : cmin[ri]), up = S.clamp((hb - thr * 0.35) / (thr * 0.8), 0, 1), nn = (Math.sin(x * 0.7) * Math.cos(y * 0.9) + Math.sin(x * 0.23 + y * 0.31)) * 0.25 + 0.5;
+      let col = mix(mix([118, 108, 94], [150, 140, 122], nn), mix(mix([118, 124, 70], [156, 148, 92], nn), [170, 154, 108], S.clamp((hb - thr * 1.6) / (thr * 2), 0, 0.5)), up);
+      const slp = Math.hypot(dzdx, dzdy) / 2.5; if (slp > 0.5) col = mix(col, [128, 122, 114], S.clamp((slp - 0.5) * 1.5, 0, 0.8));
+      col = col.map(v => v * (0.55 + 0.55 * hs));
       if (dom.struct[i]) col = [226, 228, 231].map(v => v * (0.78 + 0.28 * hs));
       px[o] = col[0]; px[o + 1] = col[1]; px[o + 2] = col[2]; px[o + 3] = 255;
     }
@@ -225,6 +231,7 @@
     for (let i = 0; i < wd.N; i++) { if (wd.wall[i]) continue; if (z[i] < zmin) zmin = z[i]; if (z[i] > zmax) zmax = z[i]; if (D.h[i] > hmax) hmax = D.h[i]; if (D.h[i] > 0.03 && D.v[i] > vmax) vmax = D.v[i]; const d = Math.abs(z[i] - z0[i]); if (d > dzmax) dzmax = d; }
     const colOf = (i, hh, vv, zz, dz) => {
       const wet = (t => t * t * (3 - 2 * t))(S.clamp((hh - 0.012) / 0.07, 0, 1));
+      if (layer === 'real') { if (dz > 0.01) return [mix([204, 178, 124], [110, 160, 175], wet * 0.55), Math.min(0.9, 0.35 + dz / dzmax)]; if (dz < -0.01 && wet < 0.3) return [[86, 74, 64], Math.min(0.8, -dz / dzmax)]; if (wet > 0) { const f = S.clamp((vv / vmax - 0.55) / 0.35, 0, 1); return [mix(mix([120, 176, 186], [30, 86, 112], S.clamp(hh / 1.6, 0, 1)), [240, 246, 248], f * 0.85), 0.8 * wet]; } return null; }
       if (layer === 'h') return wet > 0 ? [S.ramps.depth(hh / hmax), 0.82 * wet] : null;
       if (layer === 'v') return wet > 0 ? [S.ramps.vel(vv / vmax), 0.85 * wet] : null;
       if (layer === 'z') return [S.ramps.terrain((zz - zmin) / (zmax - zmin || 1)), 0.75];
@@ -234,7 +241,7 @@
       return null;
     };
     if (is3D) {
-      S.V3.simUpdate(wd, layer, { hmax, vmax, dzmax, zmin, zmax }, D);
+      S.V3.simUpdate(wd, layer, { hmax, vmax, dzmax, zmin, zmax, sedOn: (sim ? sim.prm : readPrm()).sedIn === 'gavrilovic', running }, D);
     } else {
       // capa de resultados a resolución de pantalla, con interpolación bilineal de los valores (no de los colores): bordes suaves y continuos
       const RW = Math.max(nx, Math.min(cv().width, 1100)), RH = Math.max(ny, Math.round(RW * ny / nx));
@@ -258,6 +265,19 @@
     x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
     x.drawImage(bg, 0, 0, c.width, c.height);
     x.drawImage(off, 0, 0, c.width, c.height);
+    // granos de sedimento que entran y viajan con la corriente (vista 2D)
+    if ((layer === 'real' || layer === 'dz') && (sim ? sim.prm : readPrm()).sedIn === 'gavrilovic' && wd.inflow.length) {
+      const P = U.P2 || (U.P2 = { n: 700, x: new Float32Array(700), y: new Float32Array(700), s: new Float32Array(700), a: new Uint8Array(700) }), cells = wd.inBand && wd.inBand.length ? wd.inBand : wd.inflow;
+      const sm = (A, fx, fy) => { fx = S.clamp(fx, 0, nx - 1.001); fy = S.clamp(fy, 0, ny - 1.001); const c0 = fx | 0, r0 = fy | 0, a = fx - c0, b = fy - r0, i = r0 * nx + c0; return A[i] * (1 - a) * (1 - b) + A[i + 1] * a * (1 - b) + A[i + nx] * (1 - a) * b + A[i + nx + 1] * a * b; };
+      let spawn = running ? 14 : 0; x.save(); x.scale(K, K);
+      for (let k = 0; k < P.n; k++) {
+        if (!P.a[k]) { if (!spawn) continue; const i = cells[(Math.random() * cells.length) | 0]; P.x[k] = i % nx + Math.random() - 0.5; P.y[k] = ((i / nx) | 0) + Math.random() - 0.5; P.s[k] = 0; P.a[k] = 1; spawn--; }
+        if (running) { const u = sm(wd.ux, P.x[k], P.y[k]), v = sm(wd.uy, P.x[k], P.y[k]), hh = sm(D.h, P.x[k], P.y[k]), sp = Math.hypot(u, v); if (hh < 0.03 || sp < 0.35) P.s[k] += 0.03; else { P.x[k] += u * 0.35 + (Math.random() - 0.5) * 0.25; P.y[k] += v * 0.35 + (Math.random() - 0.5) * 0.25; } }
+        if (P.s[k] > 1 || P.x[k] < 0 || P.y[k] < 0 || P.x[k] > nx - 1 || P.y[k] > ny - 1) { P.a[k] = 0; continue; }
+        const f = 1 - P.s[k]; x.fillStyle = `rgba(${150 + 60 * f | 0},${110 + 50 * f | 0},${60 + 30 * f | 0},${0.55 + 0.4 * f})`; x.beginPath(); x.arc(P.x[k] + 0.5, P.y[k] + 0.5, Math.max(0.16, 2.2 / K), 0, 7); x.fill();
+      }
+      x.restore();
+    }
     x.save(); x.scale(K, K); x.lineWidth = 1.6 / K;
     // entrada, captación, perfil
     x.fillStyle = '#2ee67a'; wd.inflow.forEach(i => { const r = (i / nx) | 0, cc = i - r * nx; x.fillRect(cc, r, 1, 1); });
@@ -279,6 +299,7 @@
     if (sim) { if (sim.warm) t = `Estabilizando el flujo… ${S.fmt(sim.t, 0)} / ${p.warm} s`; else t = p.mode === 'evento' ? `${S.fmt(sim.tm / 3600, 1)} h de ${p.durH} h` : `${M.MONTHS[M.monthAt(sim)]} · día ${S.fmtInt(sim.tm / 86400)} de ${S.fmtInt(p.T / 86400)}`; }
     const v = sim ? M.volumes(sim) : { dep: 0, ero: 0, net: 0 };
     $('sInfo').innerHTML = `<b>${t}</b>Q entrada: ${S.fmt(sim ? sim.Q : NaN, 2)} m³/s${p.Qcapt > 0 && wd.capt >= 0 ? ` · captación: ${S.fmt(sim && sim.Qtaken, 2)} m³/s` : ''}<br>Depósito: ${S.fmtInt(v.dep)} m³ · Erosión: ${S.fmtInt(v.ero)} m³<br>Neto: <b style="display:inline;font-size:15px">${S.fmtInt(v.net)} m³</b>${sim && !sim.warm && sim.morfacEff ? ` · aceleración ×${S.fmtInt(sim.morfacEff)}` : ''}<br><span style="opacity:.75">${S.esc(wd.name)} · ${wd.nx}×${wd.ny} celdas de ${S.fmt(wd.dx, 2)} m</span>`;
+    if (layer === 'real') { $('sCb').innerHTML = `<div>Vista realista</div><div style="display:grid;grid-template-columns:14px 1fr;gap:3px 6px;align-items:center;margin-top:4px"><i style="width:14px;height:10px;border-radius:3px;background:linear-gradient(90deg,#78b0ba,#1e5670)"></i>agua (somera → profunda)<i style="width:14px;height:10px;border-radius:3px;background:#f0f6f8"></i>espuma: corriente rápida<i style="width:14px;height:10px;border-radius:3px;background:#ccb27c"></i>sedimento depositado<i style="width:14px;height:10px;border-radius:3px;background:#564a40"></i>socavación<i style="width:14px;height:10px;border-radius:50%;background:#c89a56"></i>granos en movimiento<i style="width:14px;height:10px;border-radius:3px;background:#5c7c3a"></i>ribera con vegetación</div><div style="margin-top:4px;opacity:.85"><span style="color:#2ee67a">■</span> entrada · <span style="color:#ff2d55">●</span> captación</div>`; return; }
     const ramps = { dz: [S.ramps.div, `−${S.fmt(r.dzmax, 2)} m`, 'Δz (erosión ← → depósito)', `+${S.fmt(r.dzmax, 2)} m`], h: [S.ramps.depth, '0', 'Tirante', `${S.fmt(r.hmax, 2)} m`], v: [S.ramps.vel, '0', 'Velocidad', `${S.fmt(r.vmax, 2)} m/s`], z: [S.ramps.terrain, `${S.fmt(r.zmin, 1)}`, 'Cota del lecho', `${S.fmt(r.zmax, 1)} m`] }[layer];
     $('sCb').innerHTML = `<div>${ramps[2]}</div><div class="grad" style="background:linear-gradient(90deg,${[0, .25, .5, .75, 1].map(t => 'rgb(' + ramps[0](t).map(Math.round).join(',') + ')').join(',')})"></div><div class="ends"><span>${ramps[1]}</span><span>${ramps[3]}</span></div><div style="margin-top:4px;opacity:.85"><span style="color:#2ee67a">■</span> entrada · <span style="color:#ff2d55">●</span> captación · <span style="color:#eceff1">■</span> estructura</div>`;
   }
