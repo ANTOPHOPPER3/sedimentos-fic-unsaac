@@ -100,7 +100,7 @@
     }
     const geo = !!d.geo, qb = qBank(), Bw = B.laceyWidth(qb.q), n = S.num(($('nBed') || {}).value, 0.04), s0 = S.num(($('s0') || {}).value, 0.0035), h = B.manningDepth(qb.q, Bw, n, s0), b = d.bathy;
     box.innerHTML = `<p class="small muted">El DEM satelital mide la superficie del agua, no el fondo del río. Elige: la página genera el cauce automáticamente (opción por defecto en tramos reales) o, si levantaste el cauce en campo (ecosonda, estación total, GPS diferencial o dron), sube tu archivo.</p>
-      <div class="seg" id="btMode"><label><input type="radio" name="btM" value="auto" ${b && b.mode === 'auto' ? 'checked' : ''}>Automática</label><label><input type="radio" name="btM" value="file" ${b && b.mode === 'file' ? 'checked' : ''}>Subir mi batimetría</label><label><input type="radio" name="btM" value="none" ${!b ? 'checked' : ''}>${geo ? 'Sin cauce (DEM tal cual)' : 'Terreno del ejemplo (ya tiene cauce)'}</label></div>
+      <div class="seg" id="btMode"><label><input type="radio" name="btM" value="auto" ${b && b.mode === 'auto' ? 'checked' : ''}>Automática</label><label><input type="radio" name="btM" value="file" ${b && b.mode === 'file' ? 'checked' : ''}>Subir mi batimetría</label><label><input type="radio" name="btM" value="none" ${!b ? 'checked' : ''}>${geo ? 'Mi DEM ya incluye el cauce' : 'Terreno del ejemplo (ya tiene cauce)'}</label></div>
       <div id="btAuto" ${b && b.mode === 'auto' ? '' : 'hidden'}>
         <div class="grid2"><label class="fld"><span>Caudal de cauce lleno Q (m³/s) · ${S.esc(qb.src)}</span><input id="btQ" inputmode="decimal" value="${(+qb.q.toFixed(1))}"></label>
         <label class="fld"><span>Ancho del cauce B (m) · Lacey: 4.75 √Q</span><input id="btB" inputmode="decimal" value="${(+Bw.toFixed(1))}"></label></div>
@@ -110,11 +110,11 @@
         ${geo ? '' : '<p class="small err">El tramo de ejemplo no está georreferenciado: para subir una batimetría recorta un tramo del terreno cargado.</p>'}
         <label class="fld"><span>Archivo: puntos CSV/TXT/XYZ (E, N, Z en UTM), GeoTIFF o ASCII Grid (.asc)</span><input type="file" id="btFileIn" accept=".csv,.txt,.xyz,.tif,.tiff,.asc" ${geo ? '' : 'disabled'}></label>
         <label class="wxr" style="justify-content:flex-start;gap:10px"><input type="checkbox" id="btLow"><span>Solo bajar el terreno (si tu archivo trae solo el fondo mojado y el DEM ya es bueno en las riberas)</span></label></div>
-      <div id="btInfo" class="small">${b ? info(b) : ''}</div>`;
+      ${geo ? '<p class="small muted" style="margin-top:4px">«Mi DEM ya incluye el cauce» es solo para un DEM que trae el fondo del río (levantamiento del cauce o LiDAR batimétrico). Un DEM satelital (SRTM, ALOS, Copernicus) no lo trae: usa «Automática» o sube tu batimetría.</p>' : ''}<div id="btInfo" class="small">${b ? info(b) : ''}</div>`;
     box.querySelectorAll('input[name=btM]').forEach(r => r.onchange = () => {
       $('btAuto').hidden = r.value !== 'auto' || !r.checked; $('btFile').hidden = r.value !== 'file' || !r.checked;
       if (r.checked) d._btChoice = r.value;
-      if (r.checked && r.value === 'none' && d.bathy) { B.reset(d); S.SimUI._setDomain(d, true); B.onDomain(d); S.toast('Se volvió al DEM original.', 'ok'); }
+      if (r.checked && r.value === 'none' && d.bathy) { B.reset(d); S.SimUI._setDomain(d, true); B.onDomain(d); S.toast('Se usa el DEM cargado tal cual: elige esta opción solo si tu DEM ya trae el fondo del río (levantamiento topográfico del cauce o LiDAR batimétrico).', 'info', 8000); }
     });
     const upd = () => { const q = S.num($('btQ').value, 0), bw = S.num($('btB').value, 0); $('btH').innerHTML = q > 0 && bw > 0 ? `Profundidad de Manning (n = ${S.fmt(n, 3)}, S = ${S.fmt(s0, 4)}): <b>${S.fmt(B.manningDepth(q, bw, n, s0), 2)} m</b> en el centro, sección parabólica.` : 'Escribe Q y B.'; };
     $('btQ').oninput = () => { const q = S.num($('btQ').value, 0); if (q > 0) $('btB').value = +B.laceyWidth(q).toFixed(1); upd(); };
