@@ -175,12 +175,12 @@
   function seed(p) { p.x = Math.random() * view.W; p.y = Math.random() * view.H; p.age = 0; p.max = 60 + Math.random() * 90; return p; }
   // gotas: aparecen donde llueve, más densas cuanto más fuerte es la lluvia, y caen inclinadas por el viento
   const RAIN_MIN = 0.5; // mm/h: gotas sólo con lluvia que se nota
-  function seedDrop(q) { for (let k = 0; k < 6; k++) { const x = Math.random() * view.W, y = Math.random() * view.H, r = at(view.rain, x, y); if (r >= RAIN_MIN && Math.random() < Math.min(1, 0.35 + r / 5)) { q.x = x; q.y = y; q.age = 0; q.max = 14 + Math.random() * 16; q.r = r; return q; } } q.age = 1e9; return q; }
+  function seedDrop(q) { for (let k = 0; k < 6; k++) { const x = Math.random() * view.W, y = Math.random() * view.H, r = at(view.rain, x, y); if (r >= RAIN_MIN && Math.random() < Math.min(0.9, r / 8)) { q.x = x; q.y = y; q.age = 0; q.max = 14 + Math.random() * 16; q.r = r; return q; } } q.age = 1e9; return q; }
   function reset() {
     cancelAnimationFrame(raf); if (!W.active) return;
     place(); drawField();
-    const n = S.clamp(Math.round(view.W * view.H / 650), 800, 5000); parts = Array.from({ length: n }, () => seed({}));
-    drops = Array.from({ length: S.clamp(Math.round(view.W * view.H / 900), 400, 3000) }, () => seedDrop({}));
+    const n = S.clamp(Math.round(view.W * view.H / 1600), 400, 2200); parts = Array.from({ length: n }, () => seed({}));
+    drops = Array.from({ length: S.clamp(Math.round(view.W * view.H / 3500), 120, 700) }, () => seedDrop({}));
     pctx.clearRect(0, 0, view.W, view.H); dctx.clearRect(0, 0, view.W, view.H);
     if (ST.parts || ST.drops) raf = requestAnimationFrame(frame);
   }
@@ -192,7 +192,7 @@
       if (ts - lastField > 110) { lastField = ts; drawField(); syncSlider(); }
     } else playLast = 0;
     // estelas largas (como Windy): el lienzo se desvanece poco a poco
-    pctx.globalCompositeOperation = 'destination-in'; pctx.fillStyle = 'rgba(0,0,0,0.94)'; pctx.fillRect(0, 0, view.W, view.H);
+    pctx.globalCompositeOperation = 'destination-in'; pctx.fillStyle = 'rgba(0,0,0,0.92)'; pctx.fillRect(0, 0, view.W, view.H);
     pctx.globalCompositeOperation = 'source-over'; pctx.lineCap = 'round';
     const dark = ST.layer === 'temp' || ST.layer === 'cloud', groups = [[], [], []];
     if (ST.parts) for (const p of parts) {
@@ -200,15 +200,15 @@
       if (++p.age > p.max || nx < 0 || ny < 0 || nx > view.W || ny > view.H || (Math.abs(u) + Math.abs(v)) < 0.03) { seed(p); continue; }
       const sp = Math.hypot(u, v); groups[sp < 1.4 ? 0 : sp < 2.8 ? 1 : 2].push(p.x, p.y, nx, ny); p.x = nx; p.y = ny;
     }
-    const styles = dark ? [['rgba(25,15,20,0.45)', 1.2], ['rgba(25,15,20,0.6)', 1.6], ['rgba(25,15,20,0.75)', 2.1]] : [['rgba(255,255,255,0.62)', 1.2], ['rgba(255,255,255,0.85)', 1.7], ['rgba(255,255,255,1)', 2.3]];
+    const styles = dark ? [['rgba(25,15,20,0.45)', 1.2], ['rgba(25,15,20,0.6)', 1.6], ['rgba(25,15,20,0.75)', 2.1]] : [['rgba(255,255,255,0.4)', 1], ['rgba(255,255,255,0.6)', 1.3], ['rgba(255,255,255,0.8)', 1.7]];
     groups.forEach((g, gi) => { if (!g.length) return; pctx.strokeStyle = styles[gi][0]; pctx.lineWidth = styles[gi][1]; pctx.beginPath(); for (let i = 0; i < g.length; i += 4) { pctx.moveTo(g[i], g[i + 1]); pctx.lineTo(g[i + 2], g[i + 3]); } pctx.stroke(); });
     // lluvia animada
     dctx.clearRect(0, 0, view.W, view.H);
     if (ST.drops && (ST.layer === 'rain' || ST.layer === 'wind' || LAYERS[ST.layer].key === 'A')) {
-      dctx.lineCap = 'round'; dctx.strokeStyle = ST.layer === 'wind' ? 'rgba(190,225,255,0.85)' : 'rgba(235,245,255,0.9)'; dctx.lineWidth = 1.4; dctx.beginPath();
+      dctx.lineCap = 'round'; dctx.strokeStyle = 'rgba(225,238,255,0.55)'; dctx.lineWidth = 1; dctx.beginPath();
       for (const q of drops) {
         if (++q.age > q.max) { seedDrop(q); continue; }
-        const wu = at(view.u, q.x, q.y) * 0.9, fall = 6 + Math.min(6, q.r), len = 7 + Math.min(9, q.r * 2);
+        const wu = at(view.u, q.x, q.y) * 0.9, fall = 5 + Math.min(5, q.r), len = 5 + Math.min(7, q.r * 1.5);
         const m = Math.hypot(wu, fall); dctx.moveTo(q.x, q.y); dctx.lineTo(q.x - wu / m * len, q.y - fall / m * len); q.x += wu; q.y += fall;
         if (q.y > view.H) q.age = 1e9;
       }
