@@ -9,7 +9,11 @@
   const LAYERS = {
     wind: { name: 'Viento', unit: 'm/s', key: 'S', dom: [0, 25], stops: [[0, '#6271b7'], [1.5, '#3c64b0'], [3, '#3d91c2'], [5, '#4aad97'], [7, '#5fb655'], [9, '#9cba3c'], [11, '#d0b434'], [13, '#e48c35'], [16, '#da5338'], [20, '#a83a6e'], [25, '#7c3a9e']] },
     rain: { name: 'Lluvia', unit: 'mm/h', key: 'P', dom: [0, 20], stops: [[0, '#5d6f8c'], [0.1, '#5a8fc9'], [0.5, '#3fb0c9'], [1, '#33b88d'], [2, '#5cc148'], [4, '#e2d23b'], [7, '#ef8b2c'], [10, '#df453a'], [15, '#b8329a'], [20, '#7a2fa8']] },
+    gust: { name: 'Ráfagas', unit: 'm/s', key: 'G', dom: [0, 35], stops: [[0, '#6271b7'], [3, '#3d91c2'], [6, '#4aad97'], [9, '#5fb655'], [12, '#9cba3c'], [15, '#d0b434'], [18, '#e48c35'], [22, '#da5338'], [28, '#a83a6e'], [35, '#7c3a9e']] },
+    cloud: { name: 'Nubosidad', unit: '%', key: 'C', dom: [0, 100], stops: [[0, '#3d4a5c'], [30, '#8a96a8'], [60, '#c9d1dc'], [100, '#ffffff']] },
     acc: { name: 'Lluvia 24 h', unit: 'mm', key: 'A', dom: [0, 60], stops: [[0, '#5d6f8c'], [0.5, '#5a8fc9'], [2, '#3fb0c9'], [5, '#33b88d'], [10, '#5cc148'], [20, '#e2d23b'], [30, '#ef8b2c'], [40, '#df453a'], [50, '#b8329a'], [60, '#7a2fa8']] },
+    acc3: { name: 'Lluvia 3 días', unit: 'mm', key: 'A', hours: 72, dom: [0, 120], stops: [[0, '#5d6f8c'], [1, '#5a8fc9'], [4, '#3fb0c9'], [10, '#33b88d'], [20, '#5cc148'], [40, '#e2d23b'], [60, '#ef8b2c'], [80, '#df453a'], [100, '#b8329a'], [120, '#7a2fa8']] },
+    acc7: { name: 'Lluvia 7 días', unit: 'mm', key: 'A', hours: 168, dom: [0, 200], stops: [[0, '#5d6f8c'], [2, '#5a8fc9'], [6, '#3fb0c9'], [15, '#33b88d'], [30, '#5cc148'], [60, '#e2d23b'], [100, '#ef8b2c'], [140, '#df453a'], [170, '#b8329a'], [200, '#7a2fa8']] },
     temp: { name: 'Temperatura', unit: '°C', key: 'T', dom: [-25, 40], stops: [[-25, '#9b6fcf'], [-15, '#6b62c8'], [-5, '#4b83cc'], [0, '#4fa8d8'], [5, '#58c2b0'], [10, '#7fc75e'], [15, '#cfd04a'], [20, '#f1ab3c'], [25, '#ea6e39'], [30, '#cc3a46'], [40, '#8a1f4a']] }
   };
   const MODELS = [['best_match', 'Mejor combinación'], ['ecmwf_ifs025', 'ECMWF IFS'], ['gfs_seamless', 'GFS (NOAA)'], ['icon_seamless', 'ICON (DWD)']];
@@ -42,7 +46,7 @@
     const N = 15, dlat = Math.max((n - s) / (N - 1), 0.05), dlon = Math.max((e - w) / (N - 1), 0.05);
     const lats = [], lons = [];
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { lats.push((s + i * dlat).toFixed(3)); lons.push((((w + j * dlon + 540) % 360) - 180).toFixed(3)); }
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=wind_speed_10m,wind_direction_10m,precipitation,temperature_2m&models=${ST.model}&past_days=1&forecast_days=6&wind_speed_unit=ms&timezone=GMT&cell_selection=land`;
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=wind_speed_10m,wind_direction_10m,precipitation,temperature_2m,wind_gusts_10m,cloud_cover&models=${ST.model}&past_days=1&forecast_days=8&wind_speed_unit=ms&timezone=GMT&cell_selection=land`;
     ST.busy = true; status('Descargando pronóstico…');
     try {
       const r = await fetch(url);
@@ -51,20 +55,20 @@
       let j = await r.json(); if (!Array.isArray(j)) j = [j];
       const times = j[0].hourly.time.map(t => new Date(t + 'Z')), nt = times.length, np = N * N;
       const mk = () => Array.from({ length: nt }, () => new Float32Array(np));
-      const U = mk(), V = mk(), P = mk(), T = mk(), Sp = mk();
+      const U = mk(), V = mk(), P = mk(), T = mk(), Sp = mk(), Gu = mk(), Cl = mk();
       j.forEach((o, p) => {
         const h = o.hourly;
         for (let t = 0; t < nt; t++) {
           const sp = h.wind_speed_10m[t], d = h.wind_direction_10m[t];
           const ok = sp != null && d != null, rad = (d || 0) * Math.PI / 180;
           U[t][p] = ok ? -sp * Math.sin(rad) : 0; V[t][p] = ok ? -sp * Math.cos(rad) : 0; Sp[t][p] = ok ? sp : 0;
-          P[t][p] = h.precipitation[t] ?? 0; T[t][p] = h.temperature_2m[t] ?? NaN;
+          P[t][p] = h.precipitation[t] ?? 0; T[t][p] = h.temperature_2m[t] ?? NaN; Gu[t][p] = (h.wind_gusts_10m || [])[t] ?? (ok ? sp : 0); Cl[t][p] = (h.cloud_cover || [])[t] ?? 0;
         }
       });
       // rellena temperaturas vacías (mar sin dato) con el vecino válido más cercano
       T.forEach(a => { for (let p = 0; p < np; p++) if (!isFinite(a[p])) { let best = NaN, bd = 1e9; for (let q = 0; q < np; q++) if (isFinite(a[q])) { const d = (((q / N) | 0) - ((p / N) | 0)) ** 2 + (q % N - p % N) ** 2; if (d < bd) { bd = d; best = a[q]; } } a[p] = best; } });
       const now = Date.now(); let t0 = times.findIndex(t => t.getTime() > now); t0 = t0 < 1 ? 0 : t0 - 1 + (now - times[t0 - 1].getTime()) / 3.6e6;
-      ST.data = { N, s, w, dlat, dlon, times, U, V, P, T, S: Sp, bbox: [s, w, s + (N - 1) * dlat, w + (N - 1) * dlon], model: ST.model, at: new Date() };
+      ST.data = { N, s, w, dlat, dlon, times, U, V, P, T, S: Sp, G: Gu, C: Cl, bbox: [s, w, s + (N - 1) * dlat, w + (N - 1) * dlon], model: ST.model, at: new Date() };
       if (!ST.tSet) { ST.t = t0; ST.tSet = true; } else ST.t = Math.min(ST.t, nt - 1);
       ST.now = t0;
       status(`${MODELS.find(m => m[0] === ST.model)[1]} · actualizado ${ST.data.at.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}`);
@@ -99,33 +103,34 @@
     view.off.width = gw; view.off.height = gh;
   }
   // lluvia acumulada en las 24 h siguientes a la hora elegida (en cada nodo de la grilla)
-  function accArr() {
-    const d = ST.data, t0 = Math.floor(ST.t), key = t0 + '|' + d.at; if (d._accKey === key) return d._acc;
-    const np = d.N * d.N, A = new Float32Array(np); for (let h = 0; h < 24; h++) { const P = d.P[Math.min(d.P.length - 1, t0 + h)]; for (let p = 0; p < np; p++) A[p] += Math.max(0, P[p]); }
-    d._accKey = key; d._acc = [A]; return d._acc;
+  function accArr(hours = 24) {
+    const d = ST.data, t0 = Math.floor(ST.t), key = t0 + '|' + hours + '|' + d.at; d._acc = d._acc || {}; if (d._acc[key]) return d._acc[key];
+    const np = d.N * d.N, A = new Float32Array(np); for (let h = 0; h < hours; h++) { const P = d.P[Math.min(d.P.length - 1, t0 + h)]; for (let p = 0; p < np; p++) A[p] += Math.max(0, P[p]); }
+    if (Object.keys(d._acc).length > 12) d._acc = {}; d._acc[key] = [A]; return d._acc[key];
   }
   const qtl = (arr, n, q) => { const a = Array.from(arr.subarray(0, n)).filter(Number.isFinite).sort((x, y) => x - y); return a.length ? a[Math.min(a.length - 1, Math.floor(q * (a.length - 1)))] : 0; };
   function drawField() {
     if (!ST.data || !view) return;
-    const d = ST.data, L = LAYERS[ST.layer], lt = lut(ST.layer), px = view.img.data, n = view.gw * view.gh, isAcc = ST.layer === 'acc', isRain = ST.layer === 'rain' || isAcc;
-    const arr = isAcc ? accArr() : d[L.key], tt = isAcc ? 0 : ST.t;
+    const d = ST.data, L = LAYERS[ST.layer], lt = lut(ST.layer), px = view.img.data, n = view.gw * view.gh, isAcc = L.key === 'A', isRain = ST.layer === 'rain' || isAcc, isCloud = ST.layer === 'cloud';
+    const hrs = L.hours || 24, arr = isAcc ? accArr(hrs) : d[L.key], tt = isAcc ? 0 : ST.t;
     for (let i = 0; i < n; i++) {
       const la = view.lat[i], lo = view.lon[i], u = sample(d.U, ST.t, la, lo), v = sample(d.V, ST.t, la, lo);
-      view.val[i] = sample(arr, tt, la, lo); view.rain[i] = isAcc ? Math.max(0, view.val[i]) / 6 : Math.max(0, sample(d.P, ST.t, la, lo)); // en «Lluvia 24 h» las gotas marcan dónde lloverá view.u[i] = u; view.v[i] = v; view.sp[i] = Math.hypot(u, v);
+      view.val[i] = sample(arr, tt, la, lo); view.rain[i] = isAcc ? Math.max(0, view.val[i]) / (hrs / 4) : Math.max(0, sample(d.P, ST.t, la, lo)); // en «Lluvia 24 h» las gotas marcan dónde lloverá view.u[i] = u; view.v[i] = v; view.sp[i] = Math.hypot(u, v);
     }
     // escala local: la paleta completa se reparte en el rango que hay en pantalla, así se notan las diferencias (en la sierra el viento es suave)
     let [lo, hi] = L.dom;
     if (ST.local) {
-      if (isRain) { lo = 0; hi = Math.max(isAcc ? 4 : 1, qtl(view.val, n, 0.99) * 1.1); }
-      else { lo = qtl(view.val, n, 0.02); hi = qtl(view.val, n, 0.98); const minSpan = ST.layer === 'wind' ? 3 : 6, c = (lo + hi) / 2; if (hi - lo < minSpan) { lo = c - minSpan / 2; hi = c + minSpan / 2; } if (ST.layer === 'wind') lo = Math.max(0, lo); }
+      if (isRain) { lo = 0; hi = Math.max(isAcc ? 4 * hrs / 24 : 1, qtl(view.val, n, 0.99) * 1.1); }
+      else if (isCloud) { lo = 0; hi = 100; }
+      else { lo = qtl(view.val, n, 0.02); hi = qtl(view.val, n, 0.98); const minSpan = ST.layer === 'wind' || ST.layer === 'gust' ? 3 : 6, c = (lo + hi) / 2; if (hi - lo < minSpan) { lo = c - minSpan / 2; hi = c + minSpan / 2; } if (ST.layer === 'wind' || ST.layer === 'gust') lo = Math.max(0, lo); }
     }
     ST.rng = [lo, hi];
-    const thr = isAcc ? 0.3 : 0.05;
+    const thr = isAcc ? 0.3 * hrs / 24 : 0.05;
     for (let i = 0; i < n; i++) {
       const val = view.val[i]; let f = (val - lo) / (hi - lo || 1); if (isRain) f = Math.sqrt(Math.max(0, f));
       const c = S.clamp(Math.round(f * 255), 0, 255) * 3;
       px[i * 4] = lt[c]; px[i * 4 + 1] = lt[c + 1]; px[i * 4 + 2] = lt[c + 2];
-      px[i * 4 + 3] = isRain ? Math.round(255 * S.clamp((val - thr) / (thr * 4), 0, 1)) : 255; // sin lluvia = transparente (se ve el mapa); con lluvia, color intenso
+      px[i * 4 + 3] = isRain ? Math.round(255 * S.clamp((val - thr) / (thr * 4), 0, 1)) : isCloud ? Math.round(255 * S.clamp(val / 100, 0, 1) ** 0.8) : 255; // sin lluvia = transparente (se ve el mapa); con lluvia, color intenso
     }
     // velocidad de las partículas en pantalla: proporcional al viento y normalizada para que se vea a cualquier escala
     const p90 = Math.max(0.6, qtl(view.sp, n, 0.9)), k = 2.4 / p90;
@@ -161,7 +166,7 @@
     // estelas largas (como Windy): el lienzo se desvanece poco a poco
     pctx.globalCompositeOperation = 'destination-in'; pctx.fillStyle = 'rgba(0,0,0,0.94)'; pctx.fillRect(0, 0, view.W, view.H);
     pctx.globalCompositeOperation = 'source-over'; pctx.lineCap = 'round';
-    const dark = ST.layer === 'temp', groups = [[], [], []];
+    const dark = ST.layer === 'temp' || ST.layer === 'cloud', groups = [[], [], []];
     for (const p of parts) {
       const u = at(view.u, p.x, p.y), v = at(view.v, p.x, p.y), nx = p.x + u, ny = p.y + v;
       if (++p.age > p.max || nx < 0 || ny < 0 || nx > view.W || ny > view.H || (Math.abs(u) + Math.abs(v)) < 0.03) { seed(p); continue; }
@@ -171,7 +176,7 @@
     groups.forEach((g, gi) => { if (!g.length) return; pctx.strokeStyle = styles[gi][0]; pctx.lineWidth = styles[gi][1]; pctx.beginPath(); for (let i = 0; i < g.length; i += 4) { pctx.moveTo(g[i], g[i + 1]); pctx.lineTo(g[i + 2], g[i + 3]); } pctx.stroke(); });
     // lluvia animada
     dctx.clearRect(0, 0, view.W, view.H);
-    if (ST.drops && (ST.layer === 'rain' || ST.layer === 'acc' || ST.layer === 'wind')) {
+    if (ST.drops && (ST.layer === 'rain' || LAYERS[ST.layer].key === 'A' || ST.layer === 'wind' || ST.layer === 'cloud')) {
       dctx.lineCap = 'round'; dctx.strokeStyle = ST.layer === 'wind' ? 'rgba(170,215,255,0.8)' : 'rgba(235,245,255,0.92)'; dctx.lineWidth = 1.3; dctx.beginPath();
       for (const q of drops) {
         if (++q.age > q.max) { seedDrop(q); continue; }
@@ -215,19 +220,19 @@
     $('wxSc').onchange = e => { ST.local = e.target.value === '1'; drawField(); };
     $('wxPlay').onclick = () => { ST.playing = !ST.playing; $('wxPlay').textContent = ST.playing ? '❚❚' : '▶'; if (ST.playing && !ST.parts) { ST.parts = true; $('wxPa').checked = true; reset(); } };
     $('wxSl').oninput = e => { ST.t = +e.target.value; drawField(); };
-    $('wxLeg').onclick = () => { if (ST.layer !== 'wind') return; ST.wu = (ST.wu + 1) % WUNITS.length; legend(); updateBubble(); };
+    $('wxLeg').onclick = () => { if (ST.layer !== 'wind' && ST.layer !== 'gust') return; ST.wu = (ST.wu + 1) % WUNITS.length; legend(); updateBubble(); };
     legend();
   }
   const nice = (lo, hi, n) => { const span = hi - lo || 1, st0 = span / n, mg = Math.pow(10, Math.floor(Math.log10(st0))), st = [1, 2, 2.5, 5, 10].map(x => x * mg).find(x => x >= st0) || 10 * mg, out = []; for (let v = Math.ceil(lo / st) * st; v <= hi + 1e-9; v += st) out.push(+v.toFixed(6)); return out; };
   function legend() {
-    const L = LAYERS[ST.layer], [a, b] = ST.rng || L.dom, isRain = ST.layer === 'rain' || ST.layer === 'acc'; let unit = L.unit, f = 1;
-    if (ST.layer === 'wind') [unit, f] = WUNITS[ST.wu];
+    const L = LAYERS[ST.layer], [a, b] = ST.rng || L.dom, isRain = ST.layer === 'rain' || L.key === 'A'; let unit = L.unit, f = 1;
+    if (ST.layer === 'wind' || ST.layer === 'gust') [unit, f] = WUNITS[ST.wu];
     const ticks = isRain ? nice(0, b, 4).filter(v => v <= b) : nice(a, b, 5);
     const pos = v => isRain ? Math.sqrt(S.clamp(v / (b || 1), 0, 1)) * 100 : S.clamp((v - a) / (b - a || 1), 0, 1) * 100;
     const grad = Array.from({ length: 24 }, (_, i) => { const t = i / 23, lt = lut(ST.layer), c = Math.round(t * 255) * 3; return `rgb(${lt[c]},${lt[c + 1]},${lt[c + 2]}) ${(t * 100).toFixed(1)}%`; }).join(',');
     const fm = v => { const x = v * f; return Math.abs(x) < 10 && x % 1 ? x.toFixed(1) : Math.round(x); };
     $('wxLeg').innerHTML = `<span class="u">${unit}</span><div class="g" style="background:linear-gradient(90deg,${grad})">${ticks.map(v => `<i style="left:${pos(v)}%">${fm(v)}</i>`).join('')}</div>`;
-    $('wxLeg').title = (ST.local ? 'Escala local: colores ajustados al rango en pantalla. ' : 'Escala global fija. ') + (ST.layer === 'wind' ? 'Clic para cambiar la unidad.' : '');
+    $('wxLeg').title = (ST.local ? 'Escala local: colores ajustados al rango en pantalla. ' : 'Escala global fija. ') + (ST.layer === 'wind' || ST.layer === 'gust' ? 'Clic para cambiar la unidad.' : '');
   }
   // si en la hora elegida no llueve en pantalla, avisa cuándo llueve en los próximos días
   function rainHint() {
@@ -255,7 +260,7 @@
     let lo = lng; while (lo < d.w - 180) lo += 360; while (lo > d.w + 180) lo -= 360;
     const u = sample(d.U, ST.t, lat, lo), v = sample(d.V, ST.t, lat, lo), sp = Math.hypot(u, v), dir = (Math.atan2(-u, -v) * 180 / Math.PI + 360) % 360;
     const p = Math.max(0, sample(d.P, ST.t, lat, lo)), t = sample(d.T, ST.t, lat, lo), when = new Date(Math.round((d.times[0].getTime() + ST.t * 3.6e6) / 3.6e6) * 3.6e6);
-    L.popup({ className: 'wxpop', maxWidth: 260 }).setLatLng(e.latlng).setContent(`<b>${fmtT(when)}</b><br>Viento: <b>${S.fmt(sp, 1)} m/s</b> (${S.fmt(sp * 3.6, 0)} km/h) del ${DIRS[Math.round(dir / 22.5) % 16]}<br>Lluvia: <b>${S.fmt(p, 1)} mm/h</b> · próximas 24 h: <b>${S.fmt(sample(accArr(), 0, lat, lo), 1)} mm</b><br>Temperatura: <b>${S.fmt(t, 1)} °C</b><br><span style="color:#888;font-size:11px">${MODELS.find(m => m[0] === d.model)[1]} vía Open-Meteo · interpolado</span>`).openOn(map);
+    L.popup({ className: 'wxpop', maxWidth: 260 }).setLatLng(e.latlng).setContent(`<b>${fmtT(when)}</b><br>Viento: <b>${S.fmt(sp, 1)} m/s</b> (${S.fmt(sp * 3.6, 0)} km/h) del ${DIRS[Math.round(dir / 22.5) % 16]}<br>Ráfagas: <b>${S.fmt(sample(d.G, ST.t, lat, lo), 1)} m/s</b> · nubosidad <b>${S.fmt(sample(d.C, ST.t, lat, lo), 0)} %</b><br>Lluvia: <b>${S.fmt(p, 1)} mm/h</b> · 24 h: <b>${S.fmt(sample(accArr(24), 0, lat, lo), 1)}</b> · 3 días: <b>${S.fmt(sample(accArr(72), 0, lat, lo), 1)}</b> · 7 días: <b>${S.fmt(sample(accArr(168), 0, lat, lo), 0)} mm</b><br>Temperatura: <b>${S.fmt(t, 1)} °C</b><br><span style="color:#888;font-size:11px">${MODELS.find(m => m[0] === d.model)[1]} vía Open-Meteo · interpolado</span>`).openOn(map);
   }
   const onMoveStart = () => { cancelAnimationFrame(raf); if (pctx && view) { pctx.clearRect(0, 0, view.W, view.H); dctx.clearRect(0, 0, view.W, view.H); } };
   const onZoomStart = () => { if (fcv) fcv.style.opacity = 0; onMoveStart(); };
