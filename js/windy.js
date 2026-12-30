@@ -139,7 +139,9 @@
       const la = view.lat[i], lo = view.lon[i], u = sample(d.U, ST.t, la, lo), v = sample(d.V, ST.t, la, lo);
       view.val[i] = sample(arr, tt, la, lo); view.rain[i] = isAcc ? Math.max(0, view.val[i]) / (hrs / 4) : Math.max(0, sample(d.P, ST.t, la, lo));
       // probabilidad de precipitación del conjunto de modelos: la llovizna que sólo da un modelo (sesgo típico) no se pinta
-      if (!isAcc && d.Pp) { const pp = sample(d.Pp, ST.t, la, lo); view.pf[i] = isFinite(pp) ? S.clamp((pp - 30) / 40, 0, 1) : 1; view.rain[i] *= view.pf[i] >= 0.5 ? 1 : 0; } else view.pf[i] = 1; // en «Lluvia 24 h» las gotas marcan dónde lloverá view.u[i] = u; view.v[i] = v; view.sp[i] = Math.hypot(u, v);
+      if (!isAcc && d.Pp) { const pp = sample(d.Pp, ST.t, la, lo); view.pf[i] = isFinite(pp) ? S.clamp((pp - 30) / 40, 0, 1) : 1; view.rain[i] *= view.pf[i] >= 0.5 ? 1 : 0; } else view.pf[i] = 1;
+      // en «Lluvia 24 h» las gotas marcan dónde lloverá
+      view.u[i] = u; view.v[i] = v; view.sp[i] = Math.hypot(u, v);
     }
     // escala local: la paleta completa se reparte en el rango que hay en pantalla, así se notan las diferencias (en la sierra el viento es suave)
     let [lo, hi] = L.dom;
@@ -172,15 +174,15 @@
   const at = (arr, x, y) => arr[Math.round(y / view.step) * view.gw + Math.round(x / view.step)] || 0;
   function seed(p) { p.x = Math.random() * view.W; p.y = Math.random() * view.H; p.age = 0; p.max = 60 + Math.random() * 90; return p; }
   // gotas: aparecen donde llueve, más densas cuanto más fuerte es la lluvia, y caen inclinadas por el viento
-  const RAIN_MIN = 1; // mm/h: gotas sólo con lluvia que se nota
-  function seedDrop(q) { for (let k = 0; k < 6; k++) { const x = Math.random() * view.W, y = Math.random() * view.H, r = at(view.rain, x, y); if (r >= RAIN_MIN && Math.random() < Math.min(1, r / 6)) { q.x = x; q.y = y; q.age = 0; q.max = 14 + Math.random() * 16; q.r = r; return q; } } q.age = 1e9; return q; }
+  const RAIN_MIN = 0.5; // mm/h: gotas sólo con lluvia que se nota
+  function seedDrop(q) { for (let k = 0; k < 6; k++) { const x = Math.random() * view.W, y = Math.random() * view.H, r = at(view.rain, x, y); if (r >= RAIN_MIN && Math.random() < Math.min(1, 0.35 + r / 5)) { q.x = x; q.y = y; q.age = 0; q.max = 14 + Math.random() * 16; q.r = r; return q; } } q.age = 1e9; return q; }
   function reset() {
     cancelAnimationFrame(raf); if (!W.active) return;
     place(); drawField();
     const n = S.clamp(Math.round(view.W * view.H / 650), 800, 5000); parts = Array.from({ length: n }, () => seed({}));
-    drops = Array.from({ length: S.clamp(Math.round(view.W * view.H / 1800), 200, 1500) }, () => seedDrop({}));
+    drops = Array.from({ length: S.clamp(Math.round(view.W * view.H / 900), 400, 3000) }, () => seedDrop({}));
     pctx.clearRect(0, 0, view.W, view.H); dctx.clearRect(0, 0, view.W, view.H);
-    if (ST.parts && !matchMedia('(prefers-reduced-motion: reduce)').matches) raf = requestAnimationFrame(frame);
+    if (ST.parts || ST.drops) raf = requestAnimationFrame(frame);
   }
   function frame(ts) {
     if (!W.active || !view) return;
@@ -193,7 +195,7 @@
     pctx.globalCompositeOperation = 'destination-in'; pctx.fillStyle = 'rgba(0,0,0,0.94)'; pctx.fillRect(0, 0, view.W, view.H);
     pctx.globalCompositeOperation = 'source-over'; pctx.lineCap = 'round';
     const dark = ST.layer === 'temp' || ST.layer === 'cloud', groups = [[], [], []];
-    for (const p of parts) {
+    if (ST.parts) for (const p of parts) {
       const u = at(view.u, p.x, p.y), v = at(view.v, p.x, p.y), nx = p.x + u, ny = p.y + v;
       if (++p.age > p.max || nx < 0 || ny < 0 || nx > view.W || ny > view.H || (Math.abs(u) + Math.abs(v)) < 0.03) { seed(p); continue; }
       const sp = Math.hypot(u, v); groups[sp < 1.4 ? 0 : sp < 2.8 ? 1 : 2].push(p.x, p.y, nx, ny); p.x = nx; p.y = ny;
@@ -202,11 +204,11 @@
     groups.forEach((g, gi) => { if (!g.length) return; pctx.strokeStyle = styles[gi][0]; pctx.lineWidth = styles[gi][1]; pctx.beginPath(); for (let i = 0; i < g.length; i += 4) { pctx.moveTo(g[i], g[i + 1]); pctx.lineTo(g[i + 2], g[i + 3]); } pctx.stroke(); });
     // lluvia animada
     dctx.clearRect(0, 0, view.W, view.H);
-    if (ST.drops && ST.layer === 'rain') {
-      dctx.lineCap = 'round'; dctx.strokeStyle = 'rgba(225,240,255,0.7)'; dctx.lineWidth = 1; dctx.beginPath();
+    if (ST.drops && (ST.layer === 'rain' || ST.layer === 'wind' || LAYERS[ST.layer].key === 'A')) {
+      dctx.lineCap = 'round'; dctx.strokeStyle = ST.layer === 'wind' ? 'rgba(190,225,255,0.85)' : 'rgba(235,245,255,0.9)'; dctx.lineWidth = 1.4; dctx.beginPath();
       for (const q of drops) {
         if (++q.age > q.max) { seedDrop(q); continue; }
-        const wu = at(view.u, q.x, q.y) * 0.9, fall = 5 + Math.min(5, q.r), len = 4 + Math.min(7, q.r * 1.5);
+        const wu = at(view.u, q.x, q.y) * 0.9, fall = 6 + Math.min(6, q.r), len = 7 + Math.min(9, q.r * 2);
         const m = Math.hypot(wu, fall); dctx.moveTo(q.x, q.y); dctx.lineTo(q.x - wu / m * len, q.y - fall / m * len); q.x += wu; q.y += fall;
         if (q.y > view.H) q.age = 1e9;
       }
