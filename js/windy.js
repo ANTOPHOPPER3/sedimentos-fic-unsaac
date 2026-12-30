@@ -121,15 +121,15 @@
     const t1 = new Date(last).getTime(); obsTimes = Array.from({ length: 24 }, (_, k) => new Date(t1 - (23 - k) * 1800e3).toISOString().slice(0, 19) + 'Z'); obsIdx = 23; return obsTimes;
   }
   async function showObs() {
-    fctx.clearRect(0, 0, view.W, view.H);
+    fctx.clearRect(0, 0, view.W, view.H); const tl = ui && ui.querySelector('.wxt'); if (tl) tl.style.display = 'none';
     try { await obsTimesGet(); } catch (e) { status('No se pudo consultar la lluvia observada (NASA GIBS).', true); return; }
     const t = obsTimes[obsIdx];
-    if (obsLayer) { if (obsLayer._url !== OBS_URL(t)) obsLayer.setUrl(OBS_URL(t)); } else obsLayer = L.tileLayer(OBS_URL(t), { maxNativeZoom: 6, maxZoom: 21, opacity: Math.min(0.9, ST.opacity + 0.1), pane: 'wxPane', crossOrigin: true, attribution: 'Lluvia observada: NASA GPM IMERG vía <a href="https://earthdata.nasa.gov/gibs" target="_blank" rel="noopener">NASA GIBS</a>' }).addTo(map);
+    if (obsLayer) { if (obsLayer._url !== OBS_URL(t)) obsLayer.setUrl(OBS_URL(t)); } else obsLayer = L.tileLayer(OBS_URL(t), { maxNativeZoom: 6, maxZoom: 21, opacity: Math.min(0.75, ST.opacity), className: 'wxobs', pane: 'wxPane', crossOrigin: true, attribution: 'Lluvia observada: NASA GPM IMERG vía <a href="https://earthdata.nasa.gov/gibs" target="_blank" rel="noopener">NASA GIBS</a>' }).addTo(map);
     const loc = new Date(t), ago = (Date.now() - loc.getTime()) / 3.6e6;
     status(`Observado por satélite (GPM IMERG Early): ${loc.toLocaleString('es-PE', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })} hora de Perú · hace ${ago < 1 ? Math.round(ago * 60) + ' min' : ago.toFixed(1).replace('.0', '') + ' h'}`);
     const lg = $('wxLeg'); if (lg) { lg.innerHTML = `<span class="u">mm/h</span><input type="range" id="wxObsT" min="0" max="23" value="${obsIdx}" style="flex:1" title="Últimas 12 horas observadas"><img src="https://gibs.earthdata.nasa.gov/legends/GPM_Precipitation_Rate_H.svg" alt="Escala de lluvia de la NASA" style="height:34px;background:#fff;border-radius:4px">`; lg.title = 'Lluvia medida por la constelación de satélites GPM (NASA), cada 30 minutos, con unas 4 a 6 horas de retraso. Mueve el control para ver las últimas 12 horas.'; const r = $('wxObsT'); r.oninput = () => { obsIdx = +r.value; showObs(); }; }
   }
-  function hideObs() { if (obsLayer) { map.removeLayer(obsLayer); obsLayer = null; } }
+  function hideObs() { if (obsLayer) { map.removeLayer(obsLayer); obsLayer = null; } const tl = ui && ui.querySelector('.wxt'); if (tl) tl.style.display = ''; }
   function drawField() {
     if (!ST.data || !view) return;
     if (ST.layer === 'obs') { showObs(); return; } else hideObs();
