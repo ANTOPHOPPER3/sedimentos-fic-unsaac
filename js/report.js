@@ -109,10 +109,10 @@
     if (st.mapas && Object.keys(st.mapas).length) {
       const rows = [['MAPAS TEMÁTICOS DE LA CUENCA (elaboración propia; fuentes en la pestaña Método)'], []];
       Object.entries(st.mapas).forEach(([k, m]) => { const D = S.Suelos.DEFS[k]; rows.push([D.t + ' · ' + D.s]);
-        if (m.A.cat) { rows.push(['Clase', 'Descripción', 'Área (km²)', '%']); m.L.classes.forEach((c, i) => { if (m.A.cnt[i] > 0) rows.push([c.name, c.desc || '', m.A.cnt[i], m.A.cnt[i] / m.A.total * 100]); }); }
-        else { rows.push(['Unidad', D.unit]); rows.push(['Cuenca (media)', m.A.mean]); st.units.forEach((u, j) => rows.push([u.name, m.A.meanU[j]])); }
+        if (m.A.cat) { const geo = m.L.classes.some(c => c.code); rows.push(geo ? ['Símbolo', 'Unidad', 'Descripción', 'Área (km²)', '%'] : ['Clase', 'Descripción', 'Área (km²)', '%']); m.L.classes.map((c, i) => [c, m.A.cnt[i]]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).forEach(([c, a]) => rows.push(geo ? [c.code || '', c.name, c.desc || '', +a.toFixed(3), +(a / m.A.total * 100).toFixed(2)] : [c.name, c.desc || '', +a.toFixed(3), +(a / m.A.total * 100).toFixed(2)])); }
+        else { rows.push(['Unidad', D.unit]); rows.push(['Cuenca (media)', +m.A.mean.toFixed(4)]); if (st.units.length > 1) st.units.forEach((u, j) => rows.push([u.name, +m.A.meanU[j].toFixed(4)])); }
         rows.push([]); });
-      add('Mapas temáticos', rows, [40, 50, 12, 10]);
+      add('Mapas temáticos', rows, [16, 40, 50, 12, 10]);
     }
     if (st.dist) add('Celda por celda', [['Unidad', 'W (m³/año)', 'Ru', 'G (m³/año)', 'G/km²', 'Área sin datos (km²)'], ...st.units.map((u, k) => [u.name, st.dist.res[k].W, st.dist.res[k].Ru, st.dist.res[k].G, st.dist.res[k].Gk, st.dist.res[k].missing]), [], ['Capas usadas', st.dist.used.join(', ') || 'solo pendiente por celda']], [16, 14, 8, 14, 12, 16]);
     if (st.sens) {
