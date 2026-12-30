@@ -158,12 +158,12 @@
   }
   // imagen del mapa con relieve sombreado del DEM debajo (para la figura PNG)
   function figure(st, k, L, A) {
-    const g = st.grid, nx = g.nx, z = g.z, mask = st.mask, D = DEFS[k];
-    const ov = G.overlay(g, i => { if (mask[i] !== 1) return null; const c = A.color(i); if (!c) return [220, 220, 220, 255]; const r = (i / nx) | 0, cc = i % nx; const dzx = (z[i + 1] - z[i - 1]) || 0, dzy = (z[i + nx] - z[i - nx]) || 0, hs = S.clamp(0.75 + (-dzx + dzy) / (4 * g.res * (G.rowScale(g)[r] || 1)) * 2.2, 0.45, 1.15); return [c[0] * hs, c[1] * hs, c[2] * hs, 255]; }, 1300);
+    const g = st.grid, nx = g.nx, z = g.z, mask = st.mask, D = DEFS[k], rs = G.rowScale(g);
+    const ov = G.overlay(g, i => { if (mask[i] !== 1) return null; const c = A.color(i); if (!c) return [220, 220, 220, 255]; const r = (i / nx) | 0, cc = i % nx; const dzx = (z[i + 1] - z[i - 1]) || 0, dzy = (z[i + nx] - z[i - nx]) || 0, hs = S.clamp(0.75 + (-dzx + dzy) / (4 * g.res * (rs[r] || 1)) * 2.2, 0.45, 1.15); return [c[0] * hs, c[1] * hs, c[2] * hs, 255]; }, 1300);
     return ov;
   }
   async function exportPNG(st, k, L, A) {
-    const D = DEFS[k], ov = figure(st, k, L, A), im = new Image(); im.src = ov.url; await im.decode();
+    const D = DEFS[k], g = st.grid, ov = figure(st, k, L, A), im = new Image(); im.src = ov.url; await im.decode();
     const items = A.cat ? L.classes.map((c, i) => ({ c, a: A.cnt[i] })).filter(x => x.a > 0).sort((a, b) => b.a - a.a) : null;
     const legH = A.cat ? Math.min(items.length, 24) * 22 + 40 : 120, Wm = 900, Hm = Math.round(Wm * im.height / im.width), W = Wm + 420, H = Math.max(Hm, legH + 200) + 120;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d');
@@ -235,9 +235,10 @@
     box.innerHTML = h;
     box.querySelectorAll('[data-mp]').forEach(b => b.onclick = () => M.show(st, b.dataset.mp));
     if (cur) {
-      $('mpPng').onclick = async () => { S.busy('Armando la figura…', 0.5); try { const url = await exportPNG(st, M.cur, cur.L, cur.A); cur.png = url; const b = await (await fetch(url)).blob(); S.download(`Mapa_${DEFS[M.cur].t.replace(/\s+/g, '_')}.png`, b, 'image/png'); } finally { S.busy(null); } };
+      $('mpPng').onclick = async () => { S.busy('Armando la figura…', 0.5); try { const url = await exportPNG(st, M.cur, cur.L, cur.A); cur.png = url; const b = await (await fetch(url)).blob(); S.download(`Mapa_${DEFS[M.cur].t.replace(/\s+/g, '_')}.png`, b, 'image/png'); } catch (e) { console.error(e); S.toast('No se pudo armar la figura: ' + e.message, 'err'); } finally { S.busy(null); } };
       $('mpCsv').onclick = () => { const A = cur.A, L = cur.L; const rows = A.cat ? [['CLASE', 'DESCRIPCION', 'AREA_KM2', 'PORCENTAJE'], ...L.classes.map((c, i) => [c.name, c.desc || '', A.cnt[i], A.cnt[i] / A.total * 100]).filter(r => r[2] > 0)] : [['UNIDAD', D.t + ' (' + D.unit + ')'], ['Cuenca', A.mean], ...st.units.map((u, k2) => [u.name, A.meanU[k2]])]; S.download(`mapa_${M.cur}.csv`, rows.map(r => r.map(v => typeof v === 'number' ? +v.toFixed(4) : String(v).replace(/;/g, ',')).join(';')).join('\n'), 'text/csv'); };
     }
   };
+  M.figurePNG = async (st, k) => { const m = st.mapas && st.mapas[k]; if (!m) return null; if (!m.png) m.png = await exportPNG(st, k, m.L, m.A); return m.png; };
   M.DEFS = DEFS; M.REF = REF;
 })(window.SED);

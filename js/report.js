@@ -106,6 +106,14 @@
     }
     if (st.pisco) { const p = st.pisco; add('Lluvia PISCO', [['Fuente', 'PISCOp v2.1 (Aybar et al., 2020), IRI Climate Data Library'], ['Celdas', p.cells.length], ['Consulta', p.fecha], [], ['Año', 'P (mm)'], ...p.annual.map(a => [a.y, a.P]), [], ['Mes', 'P (mm)'], ...S.Caudal.MES.map((m, i) => [m, p.monthly[i]]), [], ...(st.units && p.unitsH.length ? [['Unidad', 'H PISCO (mm/año)'], ...st.units.map((u, k) => [u.name, p.unitsH[k]])] : [])], [14, 14]); }
     if (S.Campo && (S.Campo.data.pts.length || S.Campo.data.aforos.length || S.Campo.data.fotos.length)) { const D = S.Campo.data, cmp = S.Campo.compare(); add('Datos de campo', [['PUNTOS'], ['Nombre', 'Latitud', 'Longitud', 'Cota (m)', 'Nota'], ...D.pts.map(p => [p.name, p.lat, p.lon, p.z, p.note]), [], ['FOTOS'], ['Archivo', 'Latitud', 'Longitud', 'Fecha'], ...D.fotos.map(f => [f.name, f.lat, f.lon, f.date]), [], ['AFOROS'], ['Fecha', 'Q medido (m³/s)', 'Método', 'Lugar', 'Q GloFAS ese día'], ...(cmp || D.aforos).map(a => [a.fecha, a.q, a.metodo, a.lugar, a.g ?? ''])], [18, 12, 12, 12, 30]); }
+    if (st.mapas && Object.keys(st.mapas).length) {
+      const rows = [['MAPAS TEMÁTICOS DE LA CUENCA (elaboración propia; fuentes en la pestaña Método)'], []];
+      Object.entries(st.mapas).forEach(([k, m]) => { const D = S.Suelos.DEFS[k]; rows.push([D.t + ' · ' + D.s]);
+        if (m.A.cat) { rows.push(['Clase', 'Descripción', 'Área (km²)', '%']); m.L.classes.forEach((c, i) => { if (m.A.cnt[i] > 0) rows.push([c.name, c.desc || '', m.A.cnt[i], m.A.cnt[i] / m.A.total * 100]); }); }
+        else { rows.push(['Unidad', D.unit]); rows.push(['Cuenca (media)', m.A.mean]); st.units.forEach((u, j) => rows.push([u.name, m.A.meanU[j]])); }
+        rows.push([]); });
+      add('Mapas temáticos', rows, [40, 50, 12, 10]);
+    }
     if (st.dist) add('Celda por celda', [['Unidad', 'W (m³/año)', 'Ru', 'G (m³/año)', 'G/km²', 'Área sin datos (km²)'], ...st.units.map((u, k) => [u.name, st.dist.res[k].W, st.dist.res[k].Ru, st.dist.res[k].G, st.dist.res[k].Gk, st.dist.res[k].missing]), [], ['Capas usadas', st.dist.used.join(', ') || 'solo pendiente por celda']], [16, 14, 8, 14, 12, 16]);
     if (st.sens) {
       const s = st.sens;
@@ -177,6 +185,7 @@
         for (const id of ['qHyd', 'qMon', 'qFdc', 'qMax']) { const im = $(id) && await svgToPng($(id), 1100); if (im) image(im, CW * 0.9); }
       }
       if (st.pisco) { const p = st.pisco; h2('Lluvia PISCO (SENAMHI)'); para(`PISCOp v2.1 (Aybar et al., 2020), ${p.cells.length} celdas ponderadas por área, ${p.y0}–${p.y1}: precipitación media anual ${fi(p.annual.reduce((a, b) => a + b.P, 0) / p.annual.length)} mm.`); for (const id of ['psAnn', 'psCmp']) { const im = $(id) && await svgToPng($(id), 1100); if (im) image(im, CW * 0.9); } }
+      if (st.mapas && Object.keys(st.mapas).length) { h2('Mapas temáticos de la cuenca'); for (const k of Object.keys(st.mapas)) { try { const url = await S.Suelos.figurePNG(st, k); if (url) image(url, CW); } catch (e) { console.error(e); } } }
       h2('3. Método de Gavrilović');
       para('T = √(t₀/10 + 0.1);  Z = Y·Xa·(φ + √Isr);  W = T·H·π·√Z³·F;  Ru = √(O·D)/[0.25·(Lv + 10)];  G = W·Ru  (Gavrilović, 1988).');
       table(['Unidad', 't₀ °C', 'H mm', 'Y', 'Xa', 'φ'], st.units.map(u => [u.name, f(u.inp.t0, 1), fi(u.inp.H), f(u.inp.Y, 3), f(u.inp.Xa, 3), f(u.inp.phi, 3)]));

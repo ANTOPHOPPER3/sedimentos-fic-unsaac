@@ -3,6 +3,10 @@
 (function (S) {
   const M = S.Method = {};
   M.REFS = [
+    'Instituto Geológico, Minero y Metalúrgico. (2026). Carta Geológica Nacional a escala 1:100 000, integrada [Servicio de mapas SERV_GEOLOGIA_100K_INTEGRADA]. GEOCATMIN. https://geocatmin.ingemmet.gob.pe/',
+    'Ministerio de Agricultura. (2009). Reglamento de Clasificación de Tierras por su Capacidad de Uso Mayor (Decreto Supremo N.° 017-2009-AG). Diario Oficial El Peruano.',
+    'Soil Science Division Staff. (2017). Soil survey manual (USDA Handbook 18). United States Department of Agriculture.',
+    'Williams, J. R. (1995). The EPIC model. En V. P. Singh (Ed.), Computer models of watershed hydrology (pp. 909–1000). Water Resources Publications.',
     'Agua y Agro Asesores Asociados S.A.C. (2005). Confrontación de oferta y demanda de la cuenca del Apurímac al río Salado. Resumen ejecutivo. Gobierno Regional de Arequipa, Gobierno Regional de Cusco y Autoridad Nacional del Agua. https://repositorio.ana.gob.pe/handle/20.500.12543/2398',
     'Alfieri, L., Burek, P., Dutra, E., Krzeminski, B., Muraro, D., Thielen, J., & Pappenberger, F. (2013). GloFAS – global ensemble streamflow forecasting and flood early warning. Hydrology and Earth System Sciences, 17(3), 1161–1175. https://doi.org/10.5194/hess-17-1161-2013',
     'Aybar, C., Fernández, C., Huerta, A., Lavado, W., Vega, F., & Felipe-Obando, O. (2020). Construction of a high-resolution gridded rainfall dataset for Peru from 1981 to the present day. Hydrological Sciences Journal, 65(5), 770–785. https://doi.org/10.1080/02626667.2019.1649411',
@@ -51,7 +55,8 @@
     ['Lluvia de referencia', 'PISCOp v2.1 del SENAMHI (Aybar et al., 2020), servido por el IRI/LDEO Climate Data Library (Columbia University).', 'https://iridl.ldeo.columbia.edu/SOURCES/.SENAMHI/.HSR/.PISCO/'],
     ['Caudales del río', 'GloFAS v4 (Copernicus Emergency Management Service, ECMWF), servido por la Flood API de Open-Meteo.', 'https://open-meteo.com/en/docs/flood-api'],
     ['Modelo 3D', 'three.js; imagen satelital Esri World Imagery.', 'https://threejs.org/'],
-    ['Geología', 'INGEMMET, GEOCATMIN.', 'https://geocatmin.ingemmet.gob.pe/geocatmin/'],
+    ['Geología', 'INGEMMET, GEOCATMIN: Carta Geológica Nacional 1:100 000 integrada (servicio SERV_GEOLOGIA_100K_INTEGRADA).', 'https://geocatmin.ingemmet.gob.pe/geocatmin/'],
+    ['Propiedades del suelo', 'SoilGrids 2.0 (ISRIC): arcilla, arena, limo, carbono orgánico, pH y grupo WRB, 250 m, servicio WCS.', 'https://soilgrids.org/'],
     ['Cobertura del suelo', 'ESA WorldCover 10 m (Agencia Espacial Europea).', 'https://esa-worldcover.org/'],
     ['Unidades hidrográficas', 'Método Pfafstetter, como lo aplica la Autoridad Nacional del Agua (ANA).', 'https://www.ana.gob.pe/'],
     ['Librerías', 'Leaflet, proj4js, geotiff.js, Delaunator, JSZip, SheetJS, jsPDF.', 'https://leafletjs.com/']
@@ -80,6 +85,7 @@
     <p class="note">NASA POWER suele subestimar la lluvia en la sierra peruana y ERA5 suele sobrestimarla. Para una tesis, contrasta siempre con estaciones del SENAMHI o con PISCO.</p>
     <p><b>Caudal del río.</b> Serie diaria de GloFAS v4 (modelo LISFLOOD forzado con ERA5, celdas de 0.05°; Alfieri et al., 2013; Harrigan et al., 2023) en la celda que lleva el río principal junto a la salida. Se calculan los caudales medios mensuales, la curva de duración, los máximos anuales y las crecidas con Gumbel por el método de momentos (Chow et al., 1988). Como GloFAS puede tener sesgo en la sierra, se compara con caudales de referencia (por defecto, la transposición desde La Angostura del estudio de 2005) o con aforos de campo, y se puede corregir mes a mes con el cociente de los caudales medios.</p>
     <p><b>Lluvia PISCO.</b> Se promedian las celdas de 0.1° de PISCOp v2.1 (Aybar et al., 2020) ponderadas por su área dentro de la cuenca y de cada subcuenca, para validar la fuente de clima y obtener H.</p>
+    <p><b>Mapas temáticos.</b> Geología de la Carta Geológica Nacional 1:100 000 del INGEMMET (polígonos recortados a la cuenca, con sus colores oficiales); grupos de suelo WRB, textura USDA (Soil Science Division Staff, 2017), materia orgánica (carbono orgánico × 1.724), pH y erodabilidad K de la USLE con la ecuación del modelo EPIC (Williams, 1995), todo de SoilGrids 2.0 entre 0 y 30 cm (Poggio et al., 2021); cobertura ESA WorldCover; pendiente del DEM con las clases del Reglamento de Clasificación de Tierras por su Capacidad de Uso Mayor (Ministerio de Agricultura, 2009).</p>
     <h3>4. Sensibilidad y correlación</h3>
     <p>Se varía un parámetro a la vez (±10, ±20, ±30 %) y se calcula el índice IS = (ΔG/G)/(ΔP/P), clasificado según Lenhart et al. (2002). Entre subcuencas se calcula la correlación por rangos de <b>Spearman</b> (1904) con su valor p aproximado.</p>
     <h3>5. Simulación 2D básica</h3>
