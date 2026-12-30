@@ -629,3 +629,9 @@
   S.app = { relabel, renderCuenca, renderEPM, calcEPM, map: () => map, lyr };
   if (document.readyState === 'complete') start(); else document.addEventListener('DOMContentLoaded', start);
 })(window.SED);
+// el título se achica lo justo para verse completo (sin "…") en cualquier ancho de pantalla
+(function () {
+  const fit = () => { const h = document.getElementById('appTitle'); if (!h) return; h.style.fontSize = ''; let f = parseFloat(getComputedStyle(h).fontSize); while (h.scrollWidth > h.clientWidth + 1 && f > 17) { f -= 1; h.style.fontSize = f + 'px'; } };
+  window.addEventListener('resize', () => { clearTimeout(fit.t); fit.t = setTimeout(fit, 120); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit); window.addEventListener('load', fit); setTimeout(fit, 1500);
+})();
