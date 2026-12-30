@@ -14,6 +14,7 @@
     acc: { name: 'Lluvia 24 h', unit: 'mm', key: 'A', dom: [0, 60], stops: [[0, '#5d6f8c'], [0.5, '#5a8fc9'], [2, '#3fb0c9'], [5, '#33b88d'], [10, '#5cc148'], [20, '#e2d23b'], [30, '#ef8b2c'], [40, '#df453a'], [50, '#b8329a'], [60, '#7a2fa8']] },
     acc3: { name: 'Lluvia 3 días', unit: 'mm', key: 'A', hours: 72, dom: [0, 120], stops: [[0, '#5d6f8c'], [1, '#5a8fc9'], [4, '#3fb0c9'], [10, '#33b88d'], [20, '#5cc148'], [40, '#e2d23b'], [60, '#ef8b2c'], [80, '#df453a'], [100, '#b8329a'], [120, '#7a2fa8']] },
     acc7: { name: 'Lluvia 7 días', unit: 'mm', key: 'A', hours: 168, dom: [0, 200], stops: [[0, '#5d6f8c'], [2, '#5a8fc9'], [6, '#3fb0c9'], [15, '#33b88d'], [30, '#5cc148'], [60, '#e2d23b'], [100, '#ef8b2c'], [140, '#df453a'], [170, '#b8329a'], [200, '#7a2fa8']] },
+    obs: { name: 'Lluvia observada', unit: 'mm/h', key: 'O', dom: [0, 20], stops: [[0, '#5d6f8c'], [20, '#7a2fa8']] },
     temp: { name: 'Temperatura', unit: '°C', key: 'T', dom: [-25, 40], stops: [[-25, '#9b6fcf'], [-15, '#6b62c8'], [-5, '#4b83cc'], [0, '#4fa8d8'], [5, '#58c2b0'], [10, '#7fc75e'], [15, '#cfd04a'], [20, '#f1ab3c'], [25, '#ea6e39'], [30, '#cc3a46'], [40, '#8a1f4a']] }
   };
   const MODELS = [['best_match', 'Mejor combinación'], ['ecmwf_ifs025', 'ECMWF IFS'], ['gfs_seamless', 'GFS (NOAA)'], ['icon_seamless', 'ICON (DWD)']];
@@ -109,8 +110,29 @@
     if (Object.keys(d._acc).length > 12) d._acc = {}; d._acc[key] = [A]; return d._acc[key];
   }
   const qtl = (arr, n, q) => { const a = Array.from(arr.subarray(0, n)).filter(Number.isFinite).sort((x, y) => x - y); return a.length ? a[Math.min(a.length - 1, Math.floor(q * (a.length - 1)))] : 0; };
+  /* ---------- lluvia observada por satélite: NASA GPM IMERG (30 min, ~0.1°), servida por NASA GIBS ---------- */
+  const OBS_URL = (t) => `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/IMERG_Precipitation_Rate_30min/default/${t}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`;
+  let obsLayer = null, obsTimes = null, obsIdx = 0;
+  async function obsTimesGet() {
+    if (obsTimes) return obsTimes;
+    const cap = await (await fetch('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/wmts.cgi?SERVICE=WMTS&REQUEST=GetCapabilities')).text();
+    const i = cap.indexOf('<ows:Identifier>IMERG_Precipitation_Rate_30min</ows:Identifier>'), blk = cap.slice(i, cap.indexOf('</Layer>', i));
+    const last = (blk.match(/<Default>([^<]+)/) || [])[1]; if (!last) throw new Error('sin fechas');
+    const t1 = new Date(last).getTime(); obsTimes = Array.from({ length: 24 }, (_, k) => new Date(t1 - (23 - k) * 1800e3).toISOString().slice(0, 19) + 'Z'); obsIdx = 23; return obsTimes;
+  }
+  async function showObs() {
+    fctx.clearRect(0, 0, view.W, view.H);
+    try { await obsTimesGet(); } catch (e) { status('No se pudo consultar la lluvia observada (NASA GIBS).', true); return; }
+    const t = obsTimes[obsIdx];
+    if (obsLayer) { if (obsLayer._url !== OBS_URL(t)) obsLayer.setUrl(OBS_URL(t)); } else obsLayer = L.tileLayer(OBS_URL(t), { maxNativeZoom: 6, maxZoom: 21, opacity: Math.min(0.9, ST.opacity + 0.1), pane: 'wxPane', crossOrigin: true, attribution: 'Lluvia observada: NASA GPM IMERG vía <a href="https://earthdata.nasa.gov/gibs" target="_blank" rel="noopener">NASA GIBS</a>' }).addTo(map);
+    const loc = new Date(t), ago = (Date.now() - loc.getTime()) / 3.6e6;
+    status(`Observado por satélite (GPM IMERG Early): ${loc.toLocaleString('es-PE', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })} hora de Perú · hace ${ago < 1 ? Math.round(ago * 60) + ' min' : ago.toFixed(1).replace('.0', '') + ' h'}`);
+    const lg = $('wxLeg'); if (lg) { lg.innerHTML = `<span class="u">mm/h</span><input type="range" id="wxObsT" min="0" max="23" value="${obsIdx}" style="flex:1" title="Últimas 12 horas observadas"><img src="https://gibs.earthdata.nasa.gov/legends/GPM_Precipitation_Rate_H.svg" alt="Escala de lluvia de la NASA" style="height:34px;background:#fff;border-radius:4px">`; lg.title = 'Lluvia medida por la constelación de satélites GPM (NASA), cada 30 minutos, con unas 4 a 6 horas de retraso. Mueve el control para ver las últimas 12 horas.'; const r = $('wxObsT'); r.oninput = () => { obsIdx = +r.value; showObs(); }; }
+  }
+  function hideObs() { if (obsLayer) { map.removeLayer(obsLayer); obsLayer = null; } }
   function drawField() {
     if (!ST.data || !view) return;
+    if (ST.layer === 'obs') { showObs(); return; } else hideObs();
     const d = ST.data, L = LAYERS[ST.layer], lt = lut(ST.layer), px = view.img.data, n = view.gw * view.gh, isAcc = L.key === 'A', isRain = ST.layer === 'rain' || isAcc, isCloud = ST.layer === 'cloud';
     const hrs = L.hours || 24, arr = isAcc ? accArr(hrs) : d[L.key], tt = isAcc ? 0 : ST.t;
     for (let i = 0; i < n; i++) {
@@ -216,7 +238,7 @@
     wrap.appendChild(ui);
     ['click', 'dblclick', 'wheel', 'mousedown', 'touchstart', 'pointerdown'].forEach(ev => ui.querySelectorAll('.wxp,.wxt,.wxleg').forEach(n => L.DomEvent.on(n, ev, L.DomEvent.stopPropagation)));
     $('wxX').onclick = () => { W.userClosed = true; W.toggle(false); };
-    $('wxLay').onclick = e => { const b = e.target.closest('button'); if (!b) return; ST.layer = b.dataset.l; [...$('wxLay').children].forEach(x => x.classList.toggle('on', x === b)); drawField(); if (ST.layer === 'rain') rainHint(); };
+    $('wxLay').onclick = e => { const b = e.target.closest('button'); if (!b) return; const was = ST.layer; ST.layer = b.dataset.l; [...$('wxLay').children].forEach(x => x.classList.toggle('on', x === b)); if (was === 'obs' && ST.data) status(`${MODELS.find(m => m[0] === ST.model)[1]} · actualizado ${ST.data.at.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}`); drawField(); if (ST.layer === 'rain') rainHint(); };
     $('wxMod').onchange = e => { ST.model = e.target.value; fetchData(); };
     $('wxOp').oninput = e => { ST.opacity = +e.target.value; drawField(); };
     $('wxPa').onchange = e => { ST.parts = e.target.checked; reset(); };
@@ -301,7 +323,7 @@
       if (!ST.data) { place(); fetchData(); } else reset();
     } else {
       cancelAnimationFrame(raf); ST.playing = false; if ($('wxPlay')) $('wxPlay').textContent = '▶';
-      if (ui) ui.hidden = true; if (pane) pane.style.display = 'none';
+      if (ui) ui.hidden = true; if (pane) pane.style.display = 'none'; hideObs();
       map.off('movestart', onMoveStart).off('zoomstart', onZoomStart).off('moveend', onMoveEnd).off('click', onClick);
       map.attributionControl.removeAttribution('Pronóstico: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0)');
       document.body.classList.remove('wx-on');

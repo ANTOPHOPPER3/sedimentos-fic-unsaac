@@ -3,6 +3,7 @@
 (function (S) {
   const M = S.Method = {};
   M.REFS = [
+    'Huffman, G. J., Stocker, E. F., Bolvin, D. T., Nelkin, E. J., & Tan, J. (2023). GPM IMERG Early Precipitation L3 Half Hourly 0.1 degree x 0.1 degree V07 [Conjunto de datos]. Goddard Earth Sciences Data and Information Services Center. https://doi.org/10.5067/GPM/IMERG/3B-HH-E/07',
     'Taylor, A. B., & Schwarz, H. E. (1952). Unit-hydrograph lag and peak flow related to basin characteristics. Transactions, American Geophysical Union, 33(2), 235–246. https://doi.org/10.1029/TR033i002p00235',
     'Riggs, H. C. (1972). Low-flow investigations. En Techniques of Water-Resources Investigations of the United States Geological Survey (Libro 4, Cap. B1). U.S. Geological Survey. https://doi.org/10.3133/twri04B1',
     'Ries, K. G., III, Newson, J. K., Smith, M. J., Guthrie, J. D., Steeves, P. A., Haluska, T. L., Kolb, K. R., Thompson, R. F., Santoro, R. D., & Vraga, H. W. (2017). StreamStats, version 4 (Fact Sheet 2017–3046). U.S. Geological Survey. https://doi.org/10.3133/fs20173046',
