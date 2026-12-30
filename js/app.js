@@ -94,7 +94,7 @@
     document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'p-' + t));
     if (location.hash.slice(1) !== t) history.replaceState(null, '', '#' + t);
     if (t === 'met') S.Method.render($('p-met'));
-    if (t === 'clima') { S.Clima.render(st); if (!S.Wx.userClosed && !S.Wx.active) setTimeout(() => { S.Wx.toggle(true); S.Wx.auto = true; }, 120); }
+    if (t === 'clima') { S.Clima.render(st); S.Caudal && S.Caudal.render(st); if (!S.Wx.userClosed && !S.Wx.active) setTimeout(() => { S.Wx.toggle(true); S.Wx.auto = true; }, 120); }
     else if (S.Wx && S.Wx.active && S.Wx.auto) { S.Wx.toggle(false); S.Wx.auto = false; }
     setTimeout(() => map && map.invalidateSize(), 50);
   }
