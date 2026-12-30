@@ -293,7 +293,7 @@ details summary{cursor:pointer;font-weight:600;color:var(--deep)}
     <p class="muted small">Modelo básico de flujo (aguas someras, inercial local) y arrastre de fondo (Meyer-Peter y Müller + Exner). Sirve para ver dónde se deposita el sedimento frente a una estructura y cómo cambia el lecho a lo largo de un año, en time-lapse.</p>
     <h3><span class="step">1</span>Zona a simular</h3>
     <div class="row"><button class="btn blue" id="simEx">Tramo de ejemplo con barraje</button><button class="btn" id="simCrop">Recortar del terreno cargado</button></div>
-    <p class="small muted">Para una bocatoma usa el DEM del dron o del levantamiento (pestaña Terreno → Mi DEM). El SRTM de 30 m es muy grueso para estructuras.</p>
+    <p class="small muted">Al recortar un tramo del terreno, el cauce (batimetría) se completa automáticamente. Si tienes topografía o batimetría de campo, puedes subirla en el paso 2; un DEM de dron o del levantamiento (pestaña Terreno → Mi DEM) mejora mucho el relieve de las riberas.</p>
     <div id="simCfg" hidden>
       <h3><span class="step">2</span>Batimetría del cauce</h3>
       <div id="batiBox"></div>
@@ -526,24 +526,24 @@ body.wx-on .coords{display:none}
 <script src="vendor/proj4.js"></script>
 <script src="vendor/geotiff.js" defer></script>
 <script src="vendor/delaunator.min.js" defer></script>
-<script src="js/core.js?v=202612301032" defer></script>
-<script src="js/dem.js?v=202612301032" defer></script>
-<script src="js/basin.js?v=202612301032" defer></script>
-<script src="js/epm.js?v=202612301032" defer></script>
-<script src="js/capas.js?v=202612301032" defer></script>
-<script src="js/sens.js?v=202612301032" defer></script>
-<script src="js/sim.js?v=202612301032" defer></script>
-<script src="js/report.js?v=202612301032" defer></script>
-<script src="js/method.js?v=202612301032" defer></script>
-<script src="js/clima.js?v=202612301032" defer></script>
-<script src="js/pisco.js?v=202612301032" defer></script>
-<script src="js/campo.js?v=202612301032" defer></script>
-<script src="js/caudal.js?v=202612301032" defer></script>
-<script src="js/windy.js?v=202612301032" defer></script>
-<script src="js/view3d.js?v=202612301032" defer></script>
-<script src="js/app.js?v=202612301032" defer></script>
-<script src="js/obras.js?v=202612301032" defer></script>
-<script src="js/bati.js?v=202612301032" defer></script>
-<script src="js/simui.js?v=202612301032" defer></script>
+<script src="js/core.js?v=202612301035" defer></script>
+<script src="js/dem.js?v=202612301035" defer></script>
+<script src="js/basin.js?v=202612301035" defer></script>
+<script src="js/epm.js?v=202612301035" defer></script>
+<script src="js/capas.js?v=202612301035" defer></script>
+<script src="js/sens.js?v=202612301035" defer></script>
+<script src="js/sim.js?v=202612301035" defer></script>
+<script src="js/report.js?v=202612301035" defer></script>
+<script src="js/method.js?v=202612301035" defer></script>
+<script src="js/clima.js?v=202612301035" defer></script>
+<script src="js/pisco.js?v=202612301035" defer></script>
+<script src="js/campo.js?v=202612301035" defer></script>
+<script src="js/caudal.js?v=202612301035" defer></script>
+<script src="js/windy.js?v=202612301035" defer></script>
+<script src="js/view3d.js?v=202612301035" defer></script>
+<script src="js/app.js?v=202612301035" defer></script>
+<script src="js/obras.js?v=202612301035" defer></script>
+<script src="js/bati.js?v=202612301035" defer></script>
+<script src="js/simui.js?v=202612301035" defer></script>
 </body>
 </html>

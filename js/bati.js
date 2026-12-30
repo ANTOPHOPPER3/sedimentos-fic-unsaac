@@ -92,9 +92,15 @@
   };
   B.onDomain = (d) => {
     const box = $('batiBox'); if (!box || !d) return;
+    // tramo recortado de un DEM real: el cauce se completa automáticamente al recortarlo (luego el usuario puede cambiar de opción)
+    if (d.geo && !d.bathy && !d._btChoice) {
+      d._btChoice = 'auto';
+      const q0 = qBank(), bw0 = B.laceyWidth(q0.q), n0 = S.num(($('nBed') || {}).value, 0.04), s00 = S.num(($('s0') || {}).value, 0.0035);
+      if (bw0 < Math.min(d.nx, d.ny) * d.dx * 0.8) { const r = B.auto(d, { Q: q0.q, B: bw0, h: B.manningDepth(q0.q, bw0, n0, s00), n: n0, S0: s00 }); S.SimUI._setDomain(d, true); S.toast(`Cauce completado automáticamente (B = ${S.fmt(r.B, 1)} m, h = ${S.fmt(r.h, 2)} m). Si tienes batimetría de campo, súbela en «Batimetría del cauce».`, 'info', 9000); return; }
+    }
     const geo = !!d.geo, qb = qBank(), Bw = B.laceyWidth(qb.q), n = S.num(($('nBed') || {}).value, 0.04), s0 = S.num(($('s0') || {}).value, 0.0035), h = B.manningDepth(qb.q, Bw, n, s0), b = d.bathy;
-    box.innerHTML = `<p class="small muted">El DEM satelital mide la superficie del agua, no el fondo del río. Completa el cauce de forma automática o sube tu batimetría (ecosonda, estación total o dron con LiDAR batimétrico).</p>
-      <div class="seg" id="btMode"><label><input type="radio" name="btM" value="none" ${!b ? 'checked' : ''}>DEM tal cual</label><label><input type="radio" name="btM" value="auto" ${b && b.mode === 'auto' ? 'checked' : ''}>Automática</label><label><input type="radio" name="btM" value="file" ${b && b.mode === 'file' ? 'checked' : ''}>Mi batimetría</label></div>
+    box.innerHTML = `<p class="small muted">El DEM satelital mide la superficie del agua, no el fondo del río. Elige: la página genera el cauce automáticamente (opción por defecto en tramos reales) o, si levantaste el cauce en campo (ecosonda, estación total, GPS diferencial o dron), sube tu archivo.</p>
+      <div class="seg" id="btMode"><label><input type="radio" name="btM" value="auto" ${b && b.mode === 'auto' ? 'checked' : ''}>Automática</label><label><input type="radio" name="btM" value="file" ${b && b.mode === 'file' ? 'checked' : ''}>Subir mi batimetría</label><label><input type="radio" name="btM" value="none" ${!b ? 'checked' : ''}>${geo ? 'Sin cauce (DEM tal cual)' : 'Terreno del ejemplo (ya tiene cauce)'}</label></div>
       <div id="btAuto" ${b && b.mode === 'auto' ? '' : 'hidden'}>
         <div class="grid2"><label class="fld"><span>Caudal de cauce lleno Q (m³/s) · ${S.esc(qb.src)}</span><input id="btQ" inputmode="decimal" value="${(+qb.q.toFixed(1))}"></label>
         <label class="fld"><span>Ancho del cauce B (m) · Lacey: 4.75 √Q</span><input id="btB" inputmode="decimal" value="${(+Bw.toFixed(1))}"></label></div>
@@ -107,6 +113,7 @@
       <div id="btInfo" class="small">${b ? info(b) : ''}</div>`;
     box.querySelectorAll('input[name=btM]').forEach(r => r.onchange = () => {
       $('btAuto').hidden = r.value !== 'auto' || !r.checked; $('btFile').hidden = r.value !== 'file' || !r.checked;
+      if (r.checked) d._btChoice = r.value;
       if (r.checked && r.value === 'none' && d.bathy) { B.reset(d); S.SimUI._setDomain(d, true); B.onDomain(d); S.toast('Se volvió al DEM original.', 'ok'); }
     });
     const upd = () => { const q = S.num($('btQ').value, 0), bw = S.num($('btB').value, 0); $('btH').innerHTML = q > 0 && bw > 0 ? `Profundidad de Manning (n = ${S.fmt(n, 3)}, S = ${S.fmt(s0, 4)}): <b>${S.fmt(B.manningDepth(q, bw, n, s0), 2)} m</b> en el centro, sección parabólica.` : 'Escribe Q y B.'; };

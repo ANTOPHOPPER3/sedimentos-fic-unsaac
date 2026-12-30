@@ -106,7 +106,7 @@
     base = null; build();
     $('simView').hidden = false;
     if (dom.obras && dom.obras.length && wd.N > 16000) S.toast(`Con la obra, el cálculo usa celdas de ${S.fmt(wd.dx, 1)} m (${wd.nx}×${wd.ny}) y tomará varios minutos. Para la sustentación conviene un tramo de 200 a 400 m alrededor de la obra.`, 'info', 12000);
-    else if (dom.demRes > 12 && dom.obras && dom.obras.length) S.toast(`El DEM tiene celdas de ${S.fmt(dom.demRes, 0)} m: el cauce real (más angosto) no se ve en ese relieve. Para un resultado de diseño carga el levantamiento topográfico o el DEM de dron del tramo.`, 'warn', 12000);
+    else if (dom.demRes > 12 && dom.obras && dom.obras.length) S.toast(`El DEM tiene celdas de ${S.fmt(dom.demRes, 0)} m: las riberas se ven suavizadas. ${dom.bathy ? 'El cauce se completó ' + (dom.bathy.mode === 'auto' ? 'automáticamente' : 'con tu batimetría') + '. ' : ''}Si tienes topografía de campo o un DEM de dron, súbelos para más detalle.`, 'warn', 12000);
     else if (F > 1) S.toast(`Para recorrer el año completo se calcula con celdas de ${S.fmt(wd.dx, 1)} m (${wd.nx}×${wd.ny}). Puedes cambiarlo en «Resolución de cálculo».`, 'info', 8000); tool = null; document.querySelectorAll('[data-tool]').forEach(x => x.classList.remove('on'));
     setupCanvas(); draw(); charts();
     if (!is3D && window.WebGLRenderingContext) { $('sLayer').value = 'real'; toggle3D(); }
