@@ -86,6 +86,15 @@
   }
   // factores de corrección mes a mes (referencia / GloFAS)
   const factors = c => c.mon.map((g, m) => { const r = c.ref.q[m]; return isFinite(r) && g > 0 ? r / g : NaN; });
+  // con la corrección activa, todas las estadísticas (duración, crecidas, máximos) se recalculan con la serie diaria corregida
+  Q.view = c => {
+    if (!c.corr) return c;
+    const f = factors(c), key = f.join(',');
+    if (c._v && c._vk === key) return c._v;
+    const v = analyze({ time: c.days.map(d => d.t), q: c.days.map(d => d.q * (isFinite(f[d.m]) ? f[d.m] : 1)) }, c.fc);
+    c._v = Object.assign({}, c, { days: v.days, mon: v.mon, monSd: v.monSd, annual: v.annual, fdc: v.fdc, Q95: v.Q95, Q90: v.Q90, Q50: v.Q50, Q10: v.Q10, qMean: v.qMean, rec: v.rec, gumbel: v.gumbel }); c._vk = key;
+    return c._v;
+  };
   Q.monthly = c => { const f = factors(c); return c.mon.map((g, m) => c.corr && isFinite(f[m]) ? g * f[m] : g); };
 
   /* ---------- gráficos ---------- */
@@ -146,21 +155,21 @@
     el.innerHTML = s + '</svg>' + leg([['linear-gradient(#3d97d6,#2b3f9c)', `GloFAS ${c.y0}–${c.y1} (barra: ±1 σ entre años)`], ['#8f2236', 'Referencia: ' + S.esc(c.ref.name), 'height:3px;vertical-align:3px'], ...(c.corr ? [['#e08a1e', 'GloFAS corregido con la referencia', 'height:3px;vertical-align:3px']] : [])]);
   };
   // curva de duración de caudales (eje vertical logarítmico)
-  Q.fdcChart = (el, c) => {
-    const W = el.clientWidth || 460, H = 240, m = { l: 52, r: 14, t: 14, b: 38 }, k = c.corr && isFinite(c.qMean) ? Q.monthly(c).reduce((a, b) => a + b, 0) / c.mon.reduce((a, b) => a + b, 0) : 1;
+  Q.fdcChart = (el, c0) => {
+    const c = Q.view(c0), W = el.clientWidth || 460, H = 240, m = { l: 52, r: 14, t: 14, b: 38 }, k = 1;
     const pts = c.fdc.map(([p, v]) => [p, v * k]).filter(q => q[1] > 0), lo = Math.max(0.01, Math.min(...pts.map(q => q[1]))), hi = Math.max(...pts.map(q => q[1]));
     const l0 = Math.floor(Math.log10(lo)), l1 = Math.ceil(Math.log10(hi)), X = p => m.l + p / 100 * (W - m.l - m.r), Y = v => H - m.b - (Math.log10(v) - l0) / (l1 - l0 || 1) * (H - m.t - m.b), gA = uid();
     let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" xmlns="http://www.w3.org/2000/svg" role="img"><defs><linearGradient id="${gA}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2b3f9c"/><stop offset=".5" stop-color="#3d97d6"/><stop offset="1" stop-color="#e8862a"/></linearGradient></defs><rect width="${W}" height="${H}" fill="#fff"/><rect x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}" rx="6" fill="#fbf6f7"/>`;
     for (let e = l0; e <= l1; e++) { s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(10 ** e)}" y2="${Y(10 ** e)}" stroke="#eadcdf"/>` + tx(m.l - 6, Y(10 ** e) + 4, tf(10 ** e), 'text-anchor="end"'); [2, 5].forEach(f => { const v = f * 10 ** e; if (v < 10 ** l1) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#f1e6e8" stroke-dasharray="2 3"/>`; }); }
     [0, 20, 40, 60, 80, 100].forEach(p => s += tx(X(p), H - m.b + 15, p + ' %', 'text-anchor="middle"'));
     s += `<path d="${pts.map((q, i) => (i ? 'L' : 'M') + X(q[0]).toFixed(1) + ' ' + Y(q[1]).toFixed(1)).join('')}" fill="none" stroke="url(#${gA})" stroke-width="3"/>`;
-    [[50, c.Q50 * k, 'Q50'], [90, c.Q90 * k, 'Q90'], [95, c.Q95 * k, 'Q95']].forEach(([p, v, l]) => { if (v > 0) s += `<circle cx="${X(p)}" cy="${Y(v)}" r="4" fill="#fff" stroke="#8f2236" stroke-width="2"/><text x="${X(p) - 6}" y="${Y(v) - 8}" text-anchor="end" fill="#8f2236" font-size="10.5" font-weight="700" ${FT}>${l} = ${S.fmt(v, 2)}</text>`; });
+    [[10, c.Q10, 'Q10', -1], [50, c.Q50, 'Q50', -1], [90, c.Q90, 'Q90', -1], [95, c.Q95, 'Q95', 1]].forEach(([p, v, l, up]) => { if (v > 0) s += `<circle cx="${X(p)}" cy="${Y(v)}" r="4" fill="#fff" stroke="#8f2236" stroke-width="2"/><text x="${X(p) + (up > 0 ? -2 : -6)}" y="${Y(v) + (up > 0 ? 18 : -8)}" text-anchor="end" fill="#8f2236" font-size="10.5" font-weight="700" ${FT}>${l} = ${S.fmt(v, 2)}</text>`; });
     s += `<text x="${(W + m.l) / 2}" y="${H - 4}" text-anchor="middle" fill="#2a1a1d" font-size="11.5" ${FT}>porcentaje del tiempo en que el caudal es igualado o superado</text><text transform="translate(12 ${(H - m.b + m.t) / 2}) rotate(-90)" text-anchor="middle" fill="#5c1323" font-size="11.5" font-weight="600" ${FT}>Q (m³/s, escala log)</text>`;
     el.innerHTML = s + '</svg>';
   };
   // máximos diarios anuales con los caudales de Gumbel y el caudal de diseño del plano
-  Q.maxChart = (el, c) => {
-    const W = el.clientWidth || 460, H = 250, m = { l: 52, r: 12, t: 14, b: 44 }, an = c.annual, k = c.corr ? Q.monthly(c).reduce((a, b) => a + b, 0) / c.mon.reduce((a, b) => a + b, 0) : 1;
+  Q.maxChart = (el, c0) => {
+    const c = Q.view(c0), W = el.clientWidth || 460, H = 250, m = { l: 52, r: 12, t: 14, b: 44 }, an = c.annual, k = 1;
     const g100 = c.gumbel.find(g => g.T === 100).q * k, vmax = Math.max(...an.map(a => a.max * k), g100, c.design.q100 || 0), yt = axis(0, vmax, 5), ymax = yt[yt.length - 1];
     const bw = (W - m.l - m.r) / an.length, Y = v => H - m.b - v / ymax * (H - m.t - m.b), gB = uid();
     let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" xmlns="http://www.w3.org/2000/svg" role="img"><defs><linearGradient id="${gB}" gradientUnits="userSpaceOnUse" x1="0" y1="${Y(0)}" x2="0" y2="${Y(ymax)}"><stop offset="0" stop-color="#fde9a8"/><stop offset=".4" stop-color="#f6a64e"/><stop offset=".75" stop-color="#d9503c"/><stop offset="1" stop-color="#7a1f4a"/></linearGradient></defs>` + frame(W, H, m, yt, Y, 'Q máximo diario (m³/s)');
@@ -191,11 +200,11 @@
       <button class="btn primary" id="qGet" style="width:100%">${c ? 'Volver a descargar' : 'Descargar caudales GloFAS del río'}</button>`;
     if (c) {
       const f = factors(c), mon = Q.monthly(c), qm = mon.reduce((a, b) => a + b, 0) / 12, fA = c.ref.q.every(isFinite) ? c.ref.q.reduce((a, b) => a + b, 0) / c.mon.reduce((a, b) => a + b, 0) : NaN;
-      const k = c.corr ? mon.reduce((a, b) => a + b, 0) / c.mon.reduce((a, b) => a + b, 0) : 1;
+      const v = Q.view(c), k = 1;
       h += `<div class="kpis" style="margin-top:12px">
         <div class="kpi big"><b>${S.fmt(qm, 2)} m³/s</b><span>Caudal medio anual ${c.corr ? '(GloFAS corregido)' : 'GloFAS'} · ${c.y0}–${c.y1}</span></div>
-        <div class="kpi"><b>${S.fmt(c.Q95 * k, 2)}</b><span>Q95 estiaje (m³/s)</span></div><div class="kpi"><b>${S.fmt(c.Q50 * k, 2)}</b><span>Q50 mediano</span></div>
-        <div class="kpi"><b>${S.fmt(c.rec.q * k, 1)}</b><span>Máximo diario (${c.rec.t})</span></div><div class="kpi"><b>${S.fmt(c.gumbel.find(g => g.T === 100).q * k, 1)}</b><span>Q100 Gumbel (m³/s)</span></div>
+        <div class="kpi"><b>${S.fmt(v.Q95, 2)}</b><span>Q95 estiaje (m³/s)</span></div><div class="kpi"><b>${S.fmt(v.Q50, 2)}</b><span>Q50 mediano</span></div>
+        <div class="kpi"><b>${S.fmt(v.rec.q, 1)}</b><span>Máximo diario (${v.rec.t})</span></div><div class="kpi"><b>${S.fmt(v.gumbel.find(g => g.T === 100).q, 1)}</b><span>Q100 Gumbel (m³/s)</span></div>
       </div>
       <p class="small">Celda GloFAS usada: <b>${S.fmt(c.chosen.lat, 3)}, ${S.fmt(c.chosen.lon, 3)}</b>. Se revisaron las celdas vecinas y se eligió la más cercana que lleva el río principal:</p>
       <div class="scroll"><table><thead><tr><th></th><th>Celda</th><th>Q medio GloFAS</th><th>Distancia</th></tr></thead><tbody>${c.cells.slice().sort((a, b) => b.mean - a.mean).map(x => { const on = Math.abs(x.lat - c.chosen.lat) < 1e-4 && Math.abs(x.lon - c.chosen.lon) < 1e-4; return `<tr${on ? ' style="background:#f6e9eb;font-weight:600"' : ''}><td><input type="radio" name="qCell" value="${x.lat},${x.lon}" ${on ? 'checked' : ''}></td><td>${S.fmt(x.lat, 3)}, ${S.fmt(x.lon, 3)}</td><td>${S.fmt(x.mean, 2)} m³/s</td><td>${S.fmt(x.dist, 1)} km</td></tr>`; }).join('')}</tbody></table></div>
@@ -213,10 +222,10 @@
         <button class="btn" id="qRefApply">Actualizar comparación</button>
       </details>
       <h3>Curva de duración de caudales</h3><div id="qFdc" class="chartbox"></div>${fsrc(c, 'Días de los años completos')}
-      <p class="small">Q95 = ${S.fmt(c.Q95 * k, 2)} m³/s (caudal de estiaje garantizado el 95 % del tiempo)${isFinite(c.design.est) ? `; el plano indica un estiaje de ${S.fmt(c.design.est, 2)} m³/s` : ''}. La captación de 2.5 m³/s queda asegurada el <b>${S.fmt(pctAbove(c, 2.5), 0)} %</b> del tiempo.</p>
+      <p class="small">Q95 = ${S.fmt(v.Q95, 2)} m³/s (caudal de estiaje garantizado el 95 % del tiempo)${isFinite(c.design.est) ? `; el plano indica un estiaje de ${S.fmt(c.design.est, 2)} m³/s` : ''}. La captación de 2.5 m³/s queda asegurada el <b>${S.fmt(pctAbove(c, 2.5), 0)} %</b> del tiempo.</p>
       <h3>Máximos anuales y crecidas (Gumbel)</h3><div id="qMax" class="chartbox"></div>${fsrc(c, 'Distribución de Gumbel por el método de momentos (Chow et al., 1988)')}
-      <div class="scroll"><table><thead><tr><th>Período de retorno T (años)</th>${c.gumbel.map(g => `<th>${g.T}</th>`).join('')}</tr></thead><tbody><tr><td>Q máximo diario (m³/s)</td>${c.gumbel.map(g => `<td>${S.fmt(g.q * k, 1)}</td>`).join('')}</tr></tbody></table></div>
-      <p class="small muted">Son máximos de caudal medio diario; el pico instantáneo es mayor (en cuencas de este tamaño suele ser 1.2 a 1.6 veces). ${isFinite(c.design.q100) ? `El plano usa Q100 = ${S.fmt(c.design.q100, 0)} m³/s.` : ''}</p>
+      <div class="scroll"><table><thead><tr><th>Período de retorno T (años)</th>${c.gumbel.map(g => `<th>${g.T}</th>`).join('')}</tr></thead><tbody><tr><td>Q máximo diario (m³/s)</td>${v.gumbel.map(g => `<td>${S.fmt(g.q, 1)}</td>`).join('')}</tr></tbody></table></div>
+      <p class="small muted">${c.corr ? 'Con la corrección activa, cada máximo se multiplica por el factor de su mes: es una aproximación, porque el factor se calculó con caudales medios y no con crecidas. ' : ''}Son máximos de caudal medio diario; el pico instantáneo es mayor (en cuencas de este tamaño suele ser 1.2 a 1.6 veces). ${isFinite(c.design.q100) ? `El plano usa Q100 = ${S.fmt(c.design.q100, 0)} m³/s.` : ''}</p>
       <div class="row" style="margin-top:10px"><button class="btn primary" id="qToSim">Usar estos caudales mensuales en la simulación</button><button class="btn" id="qCsv">Serie diaria CSV</button><button class="btn" id="qCsvM">Mensual y crecidas CSV</button></div>
       <div class="biblio"><h4>Referencias bibliográficas</h4><ol>${BIB.slice().sort((a, b) => a.localeCompare(b, 'es')).map(r => `<li>${r.replace(/(https:\/\/\S+)$/, '<a href="$1" target="_blank" rel="noopener">$1</a>')}</li>`).join('')}</ol></div>
       <p class="small muted">Consultado el ${c.fecha}. GloFAS es un modelo hidrológico global (LISFLOOD forzado con ERA5) con celdas de ≈ 5 km; no reemplaza un aforo.</p>`;
@@ -237,9 +246,9 @@
       const n = $('qNote'); if (n) n.textContent = `Caudales medios mensuales de GloFAS v4 ${c.corr ? 'corregidos con «' + c.ref.name + '»' : '(sin corregir)'}, ${c.y0}–${c.y1}, celda ${S.fmt(c.chosen.lat, 3)}, ${S.fmt(c.chosen.lon, 3)}.`;
       S.toast('Caudales copiados a la simulación (pestaña Simulación → Caudales).', 'ok');
     };
-    const k = c.corr ? Q.monthly(c).reduce((a, b) => a + b, 0) / c.mon.reduce((a, b) => a + b, 0) : 1, ff = factors(c);
+    const vv = Q.view(c), ff = factors(c);
     $('qCsv').onclick = () => S.download(`caudal_glofas_diario_${c.y0}-${c.y1}.csv`, 'FECHA;Q_GLOFAS_m3s' + (c.corr ? ';Q_CORREGIDO_m3s' : '') + '\n' + c.days.map(d => `${d.t};${d.q.toFixed(3)}${c.corr ? ';' + (d.q * (isFinite(ff[d.m]) ? ff[d.m] : 1)).toFixed(3) : ''}`).join('\n') + `\n\nFuente: GloFAS v4 (Copernicus/ECMWF) vía Open-Meteo, celda ${c.chosen.lat}, ${c.chosen.lon}, consultado el ${c.fecha}.`, 'text/csv');
-    $('qCsvM').onclick = () => S.download(`caudal_glofas_mensual_crecidas.csv`, ['MES;Q_GLOFAS;Q_REFERENCIA;FACTOR;Q_USADO', ...MES.map((n, i) => `${n};${c.mon[i].toFixed(3)};${isFinite(c.ref.q[i]) ? c.ref.q[i] : ''};${isFinite(ff[i]) ? ff[i].toFixed(4) : ''};${Q.monthly(c)[i].toFixed(3)}`), '', 'T_ANIOS;Q_GUMBEL_m3s', ...c.gumbel.map(g => `${g.T};${(g.q * k).toFixed(2)}`), '', 'ANIO;Q_MEDIO;Q_MAX_DIARIO;FECHA_MAX;Q_MIN', ...c.annual.map(a => `${a.y};${a.mean.toFixed(3)};${a.max.toFixed(2)};${a.maxT};${a.min.toFixed(3)}`)].join('\n') + `\n\nFuente: GloFAS v4 vía Open-Meteo; referencia: ${c.ref.name}.`, 'text/csv');
+    $('qCsvM').onclick = () => S.download(`caudal_glofas_mensual_crecidas.csv`, ['MES;Q_GLOFAS;Q_REFERENCIA;FACTOR;Q_USADO', ...MES.map((n, i) => `${n};${c.mon[i].toFixed(3)};${isFinite(c.ref.q[i]) ? c.ref.q[i] : ''};${isFinite(ff[i]) ? ff[i].toFixed(4) : ''};${Q.monthly(c)[i].toFixed(3)}`), '', 'T_ANIOS;Q_GUMBEL_m3s', ...vv.gumbel.map(g => `${g.T};${g.q.toFixed(2)}`), '', 'ANIO;Q_MEDIO;Q_MAX_DIARIO;FECHA_MAX;Q_MIN', ...vv.annual.map(a => `${a.y};${a.mean.toFixed(3)};${a.max.toFixed(2)};${a.maxT};${a.min.toFixed(3)}`)].join('\n') + `\n\nFuente: GloFAS v4 vía Open-Meteo; referencia: ${c.ref.name}.`, 'text/csv');
   };
   const pctAbove = (c, q) => { const f = c.corr ? factors(c) : null; let n = 0, t = 0; c.days.forEach(d => { t++; if (d.q * (f && isFinite(f[d.m]) ? f[d.m] : 1) >= q) n++; }); return t ? n / t * 100 : NaN; };
   Q.BIB = BIB; Q.MES = MES;
