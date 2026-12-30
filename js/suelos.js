@@ -66,12 +66,18 @@
     for (let i = 0; i < out.data.length; i++) { let s = 0, w = 0; R.forEach((r, k) => { const x = r.data[i]; if (x === x && (x > 0 || v === 'phh2o')) { s += x * D[k][1]; w += D[k][1]; } }); out.data[i] = w ? s / w : NaN; }
     return out;
   }
-  const jsonp = (u) => new Promise((res, rej) => { const cb = 'gcb' + Math.random().toString(36).slice(2); const s = document.createElement('script'); const t = setTimeout(() => { delete window[cb]; s.remove(); rej(new Error('el servidor del INGEMMET no respondió')); }, 60000); window[cb] = d => { clearTimeout(t); res(d); delete window[cb]; s.remove(); }; s.src = u + (u.includes('?') ? '&' : '?') + 'callback=' + cb; s.onerror = () => { clearTimeout(t); rej(new Error('no se pudo conectar con el INGEMMET')); }; document.head.appendChild(s); });
+  const jsonp1 = (u) => new Promise((res, rej) => { const cb = 'gcb' + Math.random().toString(36).slice(2); const s = document.createElement('script'); const t = setTimeout(() => { delete window[cb]; s.remove(); rej(new Error('el servidor del INGEMMET no respondió')); }, 60000); window[cb] = d => { clearTimeout(t); res(d); delete window[cb]; s.remove(); }; s.src = u + (u.includes('?') ? '&' : '?') + 'callback=' + cb; s.onerror = () => { clearTimeout(t); rej(new Error('no se pudo conectar con el INGEMMET')); }; document.head.appendChild(s); });
+  // el servidor del INGEMMET a veces corta conexiones: se reintenta con espera creciente
+  const jsonp = async (u) => { let err; for (let k = 0; k < 4; k++) { try { return await jsonp1(u + (u.includes('?') ? '&' : '?') + '_=' + Date.now()); } catch (e) { err = e; await S.sleep(2500 * (k + 1)); } } throw err; };
+  const GKEY = bb => 'sed_geo100k_' + bb.map(x => x.toFixed(3)).join('_');
   // polígonos de geología que tocan la cuenca (en piezas si hay más de 1000) y rasterizados a una grilla geográfica
   async function geology(st, bb, prog) {
-    const info = await jsonp(`${GEO_SRV}/6?f=json`), rnd = info.drawingInfo && info.drawingInfo.renderer, field = rnd && rnd.field1;
-    const colOf = {}; if (rnd && rnd.uniqueValueInfos) rnd.uniqueValueInfos.forEach(u => { const c = u.symbol && u.symbol.color; if (c) colOf[String(u.value)] = `rgb(${c[0]},${c[1]},${c[2]})`; });
-    const feats = [];
+    let cached = null; try { cached = JSON.parse(localStorage.getItem(GKEY(bb)) || 'null'); } catch (e) { }
+    let field = null; const colOf = {}, feats = [];
+    if (cached) { field = cached.field; Object.assign(colOf, cached.colOf); cached.feats.forEach(f => feats.push(f)); }
+    else {
+    const info = await jsonp(`${GEO_SRV}/6?f=json`), rnd = info.drawingInfo && info.drawingInfo.renderer; field = rnd && rnd.field1;
+    if (rnd && rnd.uniqueValueInfos) rnd.uniqueValueInfos.forEach(u => { const c = u.symbol && u.symbol.color; if (c) colOf[String(u.value)] = `rgb(${c[0]},${c[1]},${c[2]})`; });
     const get = async (b, depth) => {
       const q = await jsonp(`${GEO_SRV}/6/query?geometry=${b.map(x => x.toFixed(5)).join(',')}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=OBJECTID,UNIDAD,DESCRIP,NAME,CODI${field ? ',' + field : ''}&returnGeometry=true&outSR=4326&maxAllowableOffset=0.0008&f=json`);
       if (q.error) throw new Error(q.error.message || 'consulta rechazada');
@@ -79,6 +85,9 @@
       (q.features || []).forEach(f => feats.push(f)); prog && prog();
     };
     await get(bb, 0);
+    // se guarda en este navegador (coordenadas redondeadas) para no volver a consultar al INGEMMET
+    try { const slim = feats.map(f => ({ attributes: f.attributes, geometry: { rings: (f.geometry && f.geometry.rings || []).map(r => r.map(([x, y]) => [+x.toFixed(5), +y.toFixed(5)])) } })); localStorage.setItem(GKEY(bb), JSON.stringify({ field, colOf, feats: slim })); } catch (e) { }
+    }
     const seen = new Set(), uniq = feats.filter(f => { const id = f.attributes.OBJECTID; if (seen.has(id)) return false; seen.add(id); return true; });
     // clases por unidad geológica
     const classes = [], idx = new Map();
@@ -198,7 +207,16 @@
       if (layer) map.removeLayer(layer); layer = L.ras || L.slope ? window.L.imageOverlay(ov.url, ov.bounds, { opacity: 0.88 }).addTo(map) : null; M.layer = layer;
       st.mapas[k] = { L, A, at: S.today() }; M.cur = k;
       legend(st, k, L, A); M.render(st); S.busy(null);
-    } catch (e) { S.busy(null); console.error(e); S.toast(`No se pudo generar el mapa de ${DEFS[k].t.toLowerCase()}: ${e.message}`, 'err', 9000); }
+    } catch (e) {
+      S.busy(null); console.error(e);
+      if (k === 'geo') { // sin consulta de polígonos: al menos se muestra el mapa oficial como imagen
+        const bb = bbox(st), map = S.app.map(); if (layer) map.removeLayer(layer);
+        layer = window.L.imageOverlay(`${GEO_SRV}/export?bbox=${bb.join(',')}&bboxSR=4326&imageSR=3857&size=1400,1400&format=png32&transparent=true&f=image&_=${Date.now()}`, [[bb[1], bb[0]], [bb[3], bb[2]]], { opacity: 0.8 }).addTo(map); M.layer = layer;
+        S.toast('El servidor del INGEMMET no respondió a la consulta de polígonos: se muestra la Carta Geológica como imagen (sin áreas por unidad). Vuelve a intentarlo en unos minutos para obtener la tabla y la figura.', 'warn', 12000);
+        return;
+      }
+      S.toast(`No se pudo generar el mapa de ${DEFS[k].t.toLowerCase()}: ${e.message}`, 'err', 9000);
+    }
   };
   function legend(st, k, L, A) {
     const D = DEFS[k], cb = legendEl(); if (!cb) return;
