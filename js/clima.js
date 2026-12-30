@@ -518,7 +518,7 @@
         const r = await C.run(st, s, a, Math.min(b, C.lastYear() + 1), csvData);
         st.clima = r; st.climaRuns = st.climaRuns || {}; st.climaRuns[s] = r;
         if (has) { C.apply(st); }
-        C.renderRes(st);
+        C.renderRes(st); S.Pisco && S.Pisco.render(st);
         S.toast(`Clima ${r.y0}–${r.y1} (${r.srcName}) listo${has ? ': t₀ y H aplicados a cada subcuenca' : ''}.`, 'ok');
       } catch (e) { S.busy(null); console.error(e); S.toast('No se pudo obtener el clima (' + e.message + '). Revisa tu conexión o inténtalo en un minuto.', 'err', 9000); }
     };

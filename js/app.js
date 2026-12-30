@@ -94,7 +94,7 @@
     document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'p-' + t));
     if (location.hash.slice(1) !== t) history.replaceState(null, '', '#' + t);
     if (t === 'met') S.Method.render($('p-met'));
-    if (t === 'clima') { S.Clima.render(st); S.Caudal && S.Caudal.render(st); if (!S.Wx.userClosed && !S.Wx.active) setTimeout(() => { S.Wx.toggle(true); S.Wx.auto = true; }, 120); }
+    if (t === 'clima') { S.Clima.render(st); S.Pisco && S.Pisco.render(st); S.Caudal && S.Caudal.render(st); if (!S.Wx.userClosed && !S.Wx.active) setTimeout(() => { S.Wx.toggle(true); S.Wx.auto = true; }, 120); }
     else if (S.Wx && S.Wx.active && S.Wx.auto) { S.Wx.toggle(false); S.Wx.auto = false; }
     setTimeout(() => map && map.invalidateSize(), 50);
   }
@@ -284,7 +284,7 @@
   /* =============== subcuencas =============== */
   function relabel(first) {
     const g = st.grid;
-    st.clima = null; st.climaRuns = {}; // el clima por subcuenca depende de las unidades: se vuelve a calcular
+    st.clima = null; st.climaRuns = {}; st.pisco = null; // el clima por subcuenca depende de las unidades: se vuelve a calcular
     st.labels = B.label(g, st.mask, st.outlets);
     // quitar salidas sin celdas
     const cnt = new Map(); for (let i = 0; i < st.labels.length; i++) if (st.labels[i]) cnt.set(st.labels[i], (cnt.get(st.labels[i]) || 0) + 1);
