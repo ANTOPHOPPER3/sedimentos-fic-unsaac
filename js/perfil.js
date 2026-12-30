@@ -38,7 +38,7 @@
   P.chart = (el, D, o = {}) => {
     const W = el.clientWidth || 640, H = o.h || 290, m = { l: 58, r: 14, t: 16, b: 40 };
     const zs = D.pts.map(p => p.z).filter(v => v === v), zmin = Math.min(...zs), zmax = Math.max(...zs);
-    const yt = S.niceTicks(zmin - (zmax - zmin) * 0.04, zmax + (zmax - zmin) * 0.04, 6), y0 = yt[0], y1 = yt[yt.length - 1];
+    const lo = zmin - (zmax - zmin) * 0.04, hi = zmax + (zmax - zmin) * 0.04, yt = S.niceTicks(lo, hi, 6), dy = yt.length > 1 ? yt[1] - yt[0] : 100; while (yt[0] > lo) yt.unshift(yt[0] - dy); while (yt[yt.length - 1] < hi) yt.push(yt[yt.length - 1] + dy); const y0 = yt[0], y1 = yt[yt.length - 1];
     const xt = S.niceTicks(0, D.L / 1000, 8), xmax = Math.max(xt[xt.length - 1], D.L / 1000);
     const X = d => m.l + d / 1000 / xmax * (W - m.l - m.r), Y = z => H - m.b - (z - y0) / (y1 - y0) * (H - m.t - m.b), id = 'pf' + Math.random().toString(36).slice(2, 7);
     const step = Math.max(1, Math.floor(D.pts.length / 900)), sp = D.pts.filter((_, k) => k % step === 0 || k === D.pts.length - 1);
@@ -50,7 +50,7 @@
     s += `<polyline points="${sp.map(p => `${X(p.d).toFixed(1)},${Y(p.zb).toFixed(1)}`).join(' ')}" fill="none" stroke="#1d6fb8" stroke-width="2.2"/>`;
     s += `<line x1="${X(0)}" y1="${Y(D.z0)}" x2="${X(D.L)}" y2="${Y(D.z1)}" stroke="#8f2236" stroke-width="1.4" stroke-dasharray="6 4"/>`;
     s += `<circle cx="${X(D.L)}" cy="${Y(D.z1)}" r="5" fill="#f2b134" stroke="#5c1323" stroke-width="1.5"/><text x="${X(D.L) - 8}" y="${Y(D.z1) - 9}" text-anchor="end" fill="#5c1323" font-size="11" font-weight="700" ${FT}>Salida · ${S.fmtInt(D.z1)} m</text>`;
-    s += `<text x="${m.l + 6}" y="${m.t + 14}" fill="#5c1323" font-size="11" font-weight="700" ${FT}>Naciente · ${S.fmtInt(D.z0)} m</text>`;
+    s += `<text x="${m.l + 16}" y="${Y(D.z0) + 4}" fill="#5c1323" font-size="11" font-weight="700" ${FT} paint-order="stroke" stroke="#fff" stroke-width="3">Naciente · ${S.fmtInt(D.z0)} m</text>`;
     s += `<text x="${(m.l + W - m.r) / 2}" y="${H - 6}" text-anchor="middle" fill="#7a6a6d" font-size="11" ${FT}>Distancia desde la naciente (km)</text><text x="14" y="${(m.t + H - m.b) / 2}" text-anchor="middle" fill="#7a6a6d" font-size="11" ${FT} transform="rotate(-90 14 ${(m.t + H - m.b) / 2})">Cota (m s. n. m.)</text>`;
     s += `<line class="pfcur" x1="0" x2="0" y1="${m.t}" y2="${H - m.b}" stroke="#2a1a1d" stroke-width="1" visibility="hidden"/><rect class="pfhit" x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}" fill="transparent"/>`;
     el.innerHTML = s + `</svg><div class="legend"><span><i style="background:#1d6fb8;height:3px;vertical-align:4px"></i>Lecho (cota decreciente)</span><span><i style="background:#7a5230;height:2px;vertical-align:4px"></i>Cota del DEM</span><span><i style="background:#8f2236;height:2px;vertical-align:4px"></i>Pendiente media</span></div><div class="small pfinfo" style="min-height:18px;color:#5c1323"></div>`;
