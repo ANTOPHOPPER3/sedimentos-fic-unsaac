@@ -91,7 +91,7 @@
     const seen = new Set(), uniq = feats.filter(f => { const id = f.attributes.OBJECTID; if (seen.has(id)) return false; seen.add(id); return true; });
     // clases por unidad geológica
     const classes = [], idx = new Map();
-    uniq.forEach(f => { const a = f.attributes, key = (a.UNIDAD || a.DESCRIP || '—').trim(); if (!idx.has(key)) { idx.set(key, classes.length); classes.push({ name: key, desc: (a.DESCRIP || '').trim(), color: (field && colOf[String(a[field])]) || PAL[classes.length % PAL.length] }); } f._k = idx.get(key); });
+    uniq.forEach(f => { const a = f.attributes, key = (a.UNIDAD || a.DESCRIP || '—').trim(); if (!idx.has(key)) { idx.set(key, classes.length); classes.push({ name: key, code: (a.NAME || '').trim(), desc: (a.DESCRIP || '').trim(), color: (field && colOf[String(a[field])]) || PAL[classes.length % PAL.length] }); } f._k = idx.get(key); });
     // rasterización: cada clase con un color único en un lienzo geográfico
     const res = Math.max((bb[2] - bb[0]) / 1400, (bb[3] - bb[1]) / 1400), w = Math.ceil((bb[2] - bb[0]) / res), h = Math.ceil((bb[3] - bb[1]) / res);
     // relleno por barrido (par-impar), exacto y sin mezclas de color en los bordes
@@ -173,23 +173,38 @@
   }
   async function exportPNG(st, k, L, A) {
     const D = DEFS[k], g = st.grid, ov = figure(st, k, L, A), im = new Image(); im.src = ov.url; await im.decode();
+    // recorte al contorno de la cuenca (+4 %) para que el mapa llene el marco
+    const tc = document.createElement('canvas'); tc.width = im.width; tc.height = im.height; const tx = tc.getContext('2d'); tx.drawImage(im, 0, 0);
+    const px = tx.getImageData(0, 0, im.width, im.height).data; let x0 = im.width, x1 = -1, y0 = im.height, y1 = -1;
+    for (let yy = 0; yy < im.height; yy++) for (let xx = 0; xx < im.width; xx++) if (px[(yy * im.width + xx) * 4 + 3] > 10) { if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (yy < y0) y0 = yy; if (yy > y1) y1 = yy; }
+    if (x1 < 0) { x0 = 0; y0 = 0; x1 = im.width - 1; y1 = im.height - 1; }
+    const mg = Math.round(Math.max(x1 - x0, y1 - y0) * 0.04); x0 = Math.max(0, x0 - mg); y0 = Math.max(0, y0 - mg); x1 = Math.min(im.width - 1, x1 + mg); y1 = Math.min(im.height - 1, y1 + mg);
+    const cw = x1 - x0 + 1, chh = y1 - y0 + 1;
     const items = A.cat ? L.classes.map((c, i) => ({ c, a: A.cnt[i] })).filter(x => x.a > 0).sort((a, b) => b.a - a.a) : null;
-    const legH = A.cat ? Math.min(items.length, 24) * 22 + 40 : 120, Wm = 900, Hm = Math.round(Wm * im.height / im.width), W = Wm + 420, H = Math.max(Hm, legH + 200) + 120;
+    const LW = 400, mc = document.createElement('canvas').getContext('2d'); mc.font = '13px Inter,Arial';
+    const wrap = (t, w) => { const out = []; let line = ''; t.split(/\s+/).forEach(wd => { const tt = line ? line + ' ' + wd : wd; if (mc.measureText(tt).width > w && line) { out.push(line); line = wd; } else line = tt; }); if (line) out.push(line); return out; };
+    const pct = a => { const p = a / A.total * 100; return p < 0.1 ? '< 0.1 %' : S.fmt(p, 1) + ' %'; };
+    const leg = A.cat ? items.slice(0, 28).map(it => ({ it, lines: wrap(`${it.c.code ? it.c.code + ' · ' : ''}${it.c.name} (${pct(it.a)})`, LW - 40) })) : null;
+    const legH = A.cat ? leg.reduce((s2, l) => s2 + 8 + l.lines.length * 16, 0) + (items.length > 28 ? 24 : 0) + 60 : 160;
+    let Wm = 900, Hm = Math.round(Wm * chh / cw); if (Hm > 1000) { Hm = 1000; Wm = Math.round(Hm * cw / chh); }
+    const W = Math.max(Wm, 520) + LW + 60; mc.font = '12px Inter,Arial';
+    const src = D.ref.map(r => REF[r].replace(/<[^>]+>/g, '').split('. (')[0] + ' (' + (REF[r].match(/\((\d{4})\)/) || [, ''])[1] + ')').join('; ');
+    const srcL = wrap('Fuente: elaboración propia con ' + src + '. Relieve sombreado del DEM.', W - 48);
+    const H = 84 + Math.max(Hm, legH) + 24 + srcL.length * 16 + 12;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d');
     x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.fillStyle = '#5c1323'; x.font = '700 26px Inter,Arial'; x.fillText(`Mapa de ${D.t.toLowerCase()} de la cuenca`, 24, 40);
     x.font = '15px Inter,Arial'; x.fillStyle = '#555'; x.fillText(`${st.units.length > 1 ? st.units.length + ' subcuencas · ' : ''}${S.fmt(st.whole.F, 2)} km² · ${D.s}`, 24, 64);
-    x.drawImage(im, 20, 84, Wm, Hm); x.strokeStyle = '#999'; x.strokeRect(20, 84, Wm, Hm);
+    x.drawImage(tc, x0, y0, cw, chh, 20, 84, Wm, Hm); x.strokeStyle = '#999'; x.strokeRect(20, 84, Wm, Hm);
     // norte
-    x.fillStyle = '#222'; x.beginPath(); x.moveTo(Wm - 20, 104); x.lineTo(Wm - 32, 140); x.lineTo(Wm - 20, 132); x.lineTo(Wm - 8, 140); x.closePath(); x.fill(); x.font = '700 16px Inter,Arial'; x.fillText('N', Wm - 26, 100);
-    // escala
-    const b = G.boundsLL(g), kmW = (b[1][1] - b[0][1]) * 111.32 * Math.cos((b[0][0] + b[1][0]) / 2 * Math.PI / 180), kmPx = Wm / kmW, sk = [1, 2, 5, 10, 20, 50].find(v => v * kmPx > 90) || 50;
-    x.fillStyle = '#222'; x.fillRect(36, 84 + Hm - 30, sk * kmPx, 6); x.font = '13px Inter,Arial'; x.fillText(`${sk} km`, 36, 84 + Hm - 38);
+    x.fillStyle = '#222'; x.beginPath(); x.moveTo(Wm - 2, 104); x.lineTo(Wm - 14, 140); x.lineTo(Wm - 2, 132); x.lineTo(Wm + 10, 140); x.closePath(); x.fill(); x.font = '700 16px Inter,Arial'; x.fillText('N', Wm - 8, 100);
+    // escala (ancho real del recorte)
+    const b = G.boundsLL(g), kmW = (b[1][1] - b[0][1]) * 111.32 * Math.cos((b[0][0] + b[1][0]) / 2 * Math.PI / 180) * cw / im.width, kmPx = Wm / kmW, sk = [1, 2, 5, 10, 20, 50].find(v => v * kmPx > 90) || 50;
+    x.fillStyle = '#222'; x.fillRect(36, 84 + Hm - 24, sk * kmPx / 2, 6); x.strokeStyle = '#222'; x.strokeRect(36, 84 + Hm - 24, sk * kmPx, 6); x.font = '13px Inter,Arial'; x.fillText('0', 32, 84 + Hm - 30); x.textAlign = 'center'; x.fillText(`${sk} km`, 36 + sk * kmPx, 84 + Hm - 30); x.textAlign = 'left';
     // leyenda
-    let y = 110; x.font = '700 16px Inter,Arial'; x.fillStyle = '#5c1323'; x.fillText('Leyenda', Wm + 44, y); y += 16; x.font = '13px Inter,Arial';
-    if (A.cat) items.slice(0, 24).forEach(it => { y += 22; x.fillStyle = it.c.color; x.fillRect(Wm + 44, y - 13, 22, 15); x.strokeStyle = '#666'; x.strokeRect(Wm + 44, y - 13, 22, 15); x.fillStyle = '#222'; const t = `${it.c.name}`.slice(0, 34); x.fillText(`${t} (${S.fmt(it.a / A.total * 100, 1)} %)`, Wm + 74, y); });
-    else { const gr = x.createLinearGradient(Wm + 44, 0, Wm + 364, 0); D.ramp.forEach((c, i) => gr.addColorStop(i / (D.ramp.length - 1), c)); x.fillStyle = gr; x.fillRect(Wm + 44, y + 10, 320, 18); x.fillStyle = '#222'; x.fillText(S.fmt(A.lo, D.dec ?? 1), Wm + 44, y + 46); x.textAlign = 'right'; x.fillText(S.fmt(A.hi, D.dec ?? 1), Wm + 364, y + 46); x.textAlign = 'left'; x.fillText(D.unit, Wm + 44, y + 66); x.fillText(`Media de la cuenca: ${S.fmt(A.mean, D.dec ?? 2)}`, Wm + 44, y + 90); }
-    x.font = '12px Inter,Arial'; x.fillStyle = '#666'; const src = D.ref.map(r => REF[r].replace(/<[^>]+>/g, '').split('. (')[0] + ' (' + (REF[r].match(/\((\d{4})\)/) || [, ''])[1] + ')').join('; ');
-    x.fillText(('Fuente: elaboración propia con ' + src + '. Relieve sombreado del DEM.').slice(0, 190), 24, H - 24);
+    const LX = Math.max(Wm, 520) + 44; let y = 110; x.font = '700 16px Inter,Arial'; x.fillStyle = '#5c1323'; x.fillText('Leyenda', LX, y); y += 10; x.font = '13px Inter,Arial';
+    if (A.cat) { leg.forEach(({ it, lines }) => { y += 8; x.fillStyle = it.c.color; x.fillRect(LX, y + 2, 22, 15); x.strokeStyle = '#666'; x.strokeRect(LX, y + 2, 22, 15); x.fillStyle = '#222'; lines.forEach((t, j) => x.fillText(t, LX + 30, y + 14 + j * 16)); y += lines.length * 16; }); if (items.length > 28) { x.fillStyle = '#666'; x.fillText(`… y ${items.length - 28} unidades menores (ver tabla)`, LX, y + 22); } }
+    else { const gr = x.createLinearGradient(LX, 0, LX + 320, 0); D.ramp.forEach((c, i) => gr.addColorStop(i / (D.ramp.length - 1), c)); x.fillStyle = gr; x.fillRect(LX, y + 10, 320, 18); x.fillStyle = '#222'; x.fillText(S.fmt(A.lo, D.dec ?? 1), LX, y + 46); x.textAlign = 'right'; x.fillText(S.fmt(A.hi, D.dec ?? 1), LX + 320, y + 46); x.textAlign = 'left'; x.fillText(D.unit, LX, y + 66); x.fillText(`Media de la cuenca: ${S.fmt(A.mean, D.dec ?? 2)}`, LX, y + 90); }
+    x.font = '12px Inter,Arial'; x.fillStyle = '#666'; srcL.forEach((t, j) => x.fillText(t, 24, 84 + Math.max(Hm, legH) + 28 + j * 16));
     const url = cv.toDataURL('image/png'); return url;
   }
 
@@ -220,7 +235,7 @@
   };
   function legend(st, k, L, A) {
     const D = DEFS[k], cb = legendEl(); if (!cb) return;
-    if (A.cat) { const it = L.classes.map((c, i) => ({ c, a: A.cnt[i] })).filter(x => x.a > 0).sort((a, b) => b.a - a.a); cb.innerHTML = `<b>${S.esc(D.t)}</b> <span class="small muted">${S.esc(D.s)}</span><div style="max-height:220px;overflow:auto;margin-top:4px">${it.map(x => `<div style="display:flex;gap:6px;align-items:center;margin:2px 0"><i style="width:14px;height:12px;border-radius:2px;background:${x.c.color};flex:0 0 auto;border:1px solid #0003"></i><span style="flex:1">${S.esc(x.c.name)}</span><b>${S.fmt(x.a / A.total * 100, 1)} %</b></div>`).join('')}</div><button class="btn" id="mpOff" style="min-height:24px;margin-top:4px;font-size:11px">Quitar del mapa</button>`; }
+    if (A.cat) { const it = L.classes.map((c, i) => ({ c, a: A.cnt[i] })).filter(x => x.a > 0).sort((a, b) => b.a - a.a); cb.innerHTML = `<b>${S.esc(D.t)}</b> <span class="small muted">${S.esc(D.s)}</span><div style="max-height:220px;overflow:auto;margin-top:4px">${it.map(x => `<div style="display:flex;gap:6px;align-items:center;margin:2px 0"><i style="width:14px;height:12px;border-radius:2px;background:${x.c.color};flex:0 0 auto;border:1px solid #0003"></i><span style="flex:1">${S.esc(x.c.name)}</span><b>${x.a / A.total * 100 < 0.1 ? "< 0.1" : S.fmt(x.a / A.total * 100, 1)} %</b></div>`).join('')}</div><button class="btn" id="mpOff" style="min-height:24px;margin-top:4px;font-size:11px">Quitar del mapa</button>`; }
     else cb.innerHTML = `<b>${S.esc(D.t)}</b> <span class="small muted">${S.esc(D.s)}</span><div class="grad" style="background:linear-gradient(90deg,${D.ramp.join(',')})"></div><div class="ends"><span>${S.fmt(A.lo, D.dec ?? 1)}</span><span>${S.esc(D.unit)}</span><span>${S.fmt(A.hi, D.dec ?? 1)}</span></div><button class="btn" id="mpOff" style="min-height:24px;margin-top:4px;font-size:11px">Quitar del mapa</button>`;
     cb.classList.add('on'); cb.style.width = A.cat ? '300px' : '';
     $('mpOff').onclick = () => { if (layer) S.app.map().removeLayer(layer); layer = null; cb.classList.remove('on'); cb.style.width = ''; M.cur = null; M.render(st); };
@@ -237,7 +252,7 @@
       h += `<h3>${S.esc(D.t)} <span class="small muted">· ${S.esc(D.s)}</span></h3>`;
       if (A.cat) {
         const it = L.classes.map((c, i) => ({ c, i, a: A.cnt[i] })).filter(x => x.a > 0).sort((a, b) => b.a - a.a);
-        h += `<div class="scroll"><table><thead><tr><th style="text-align:left">Clase</th><th>Área (km²)</th><th>%</th></tr></thead><tbody>${it.map(x => `<tr><td style="text-align:left;white-space:normal"><i style="display:inline-block;width:12px;height:10px;background:${x.c.color};border:1px solid #0003;margin-right:6px"></i>${S.esc(x.c.name)}${x.c.desc && x.c.desc !== x.c.name ? `<br><span class="small muted">${S.esc(x.c.desc)}</span>` : ''}</td><td>${S.fmt(x.a, 2)}</td><td>${S.fmt(x.a / A.total * 100, 1)}</td></tr>`).join('')}</tbody></table></div>`;
+        h += `<div class="scroll"><table><thead><tr><th style="text-align:left">Clase</th><th>Área (km²)</th><th>%</th></tr></thead><tbody>${it.map(x => `<tr><td style="text-align:left;white-space:normal"><i style="display:inline-block;width:12px;height:10px;background:${x.c.color};border:1px solid #0003;margin-right:6px"></i>${S.esc(x.c.name)}${x.c.desc && x.c.desc !== x.c.name ? `<br><span class="small muted">${S.esc(x.c.desc)}</span>` : ''}</td><td>${S.fmt(x.a, 2)}</td><td>${x.a / A.total * 100 < 0.1 ? "< 0.1" : S.fmt(x.a / A.total * 100, 1)}</td></tr>`).join('')}</tbody></table></div>`;
         if (st.units.length > 1) h += `<details class="card"><summary>Por subcuenca (clases dominantes)</summary><div class="scroll"><table><thead><tr><th>Unidad</th><th style="text-align:left">Clases principales</th></tr></thead><tbody>${st.units.map((u, k2) => { const tot = A.cntU[k2].reduce((a, b) => a + b, 0); const top = A.cntU[k2].map((a, i) => [a, i]).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0]).slice(0, 3).map(([a, i]) => `${L.classes[i].name} ${S.fmt(a / tot * 100, 0)} %`).join(' · '); return `<tr><td>${S.esc(u.name)}</td><td style="text-align:left;white-space:normal">${S.esc(top)}</td></tr>`; }).join('')}</tbody></table></div></details>`;
       } else {
         h += `<div class="kpis"><div class="kpi big"><b>${S.fmt(A.mean, D.dec ?? 2)}</b><span>${S.esc(D.unit)} · media de la cuenca</span></div><div class="kpi"><b>${S.fmt(A.min, D.dec ?? 2)}</b><span>mínimo</span></div><div class="kpi"><b>${S.fmt(A.max, D.dec ?? 2)}</b><span>máximo</span></div></div>`;
