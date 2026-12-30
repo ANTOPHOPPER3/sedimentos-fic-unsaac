@@ -87,8 +87,8 @@
     for (let i = 0; i < lab.length; i++) if (lab[i]) { const r = (i / nx) | 0, c = i - r * nx; if (r < r0) r0 = r; if (r > r1) r1 = r; if (c < c0) c0 = c; if (c > c1) c1 = c; }
     const f = E.sampler(L.ras, g, { r0, r1, c0, c1 }), map = L.table ? new Map(L.table.map(t => [t[0], t[2]])) : null;
     const sum = new Float64Array(st.units.length), n = new Float64Array(st.units.length), cls = st.units.map(() => new Map());
-    const step = Math.max(1, Math.round(Math.sqrt(lab.length / 400000)));
-    for (let r = r0; r <= r1; r += step) for (let c = c0; c <= c1; c += step) { const i = r * nx + c, u = lab[i]; if (!u) continue; let v = f(r, c); if (v !== v) continue; if (map) { cls[u - 1].set(v, (cls[u - 1].get(v) || 0) + 1); v = map.get(v); if (v == null) continue; } sum[u - 1] += v; n[u - 1]++; }
+    const step = Math.max(1, Math.round(Math.sqrt(lab.length / 12e6))), sc = G.rowScale(g); // todas las celdas, ponderadas por su área real
+    for (let r = r0; r <= r1; r += step) { const a = sc[r] * sc[r]; for (let c = c0; c <= c1; c += step) { const i = r * nx + c, u = lab[i]; if (!u) continue; let v = f(r, c); if (v !== v) continue; if (map) { cls[u - 1].set(v, (cls[u - 1].get(v) || 0) + a); v = map.get(v); if (v == null) continue; } sum[u - 1] += v * a; n[u - 1] += a; } }
     // subcuencas muy pequeñas que no tocó el muestreo: se recorren todas sus celdas
     if (step > 1 && st.units.some((_, k) => !n[k])) for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const i = r * nx + c, u = lab[i]; if (!u || n[u - 1] && !cls[u - 1].tiny) continue; let v = f(r, c); if (v !== v) continue; cls[u - 1].tiny = true; if (map) { cls[u - 1].set(v, (cls[u - 1].get(v) || 0) + 1); v = map.get(v); if (v == null) continue; } sum[u - 1] += v; n[u - 1]++; }
     return st.units.map((_, k) => ({ v: n[k] ? sum[k] / n[k] : NaN, cls: cls[k] }));
@@ -97,7 +97,7 @@
   A.render = (st) => {
     const box = $('autoBox'); if (!box) return;
     box.innerHTML = `<div class="autoc"><div class="autoh"><span>⚡</span><div><b>Obtener H, t₀, Xa e Y automáticamente</b><small>Se leen directamente de bases de datos científicas abiertas, solo para el área de la cuenca.</small></div></div>
-      <div class="autog"><div><b>H y t₀</b>CHELSA 1981–2010 · 1 km</div><div><b>Xa</b>ESA WorldCover 2021 · 10 m</div><div><b>Y</b>SoilGrids 2.0 (WRB) · 250 m</div><div class="na"><b>φ</b>Se estima con la imagen satelital y en campo</div></div>
+      <div class="autog"><div><b>H y t₀</b>PISCO del SENAMHI (Perú) · CHELSA fuera del Perú</div><div><b>Xa</b>ESA WorldCover 2021 · 10 m</div><div><b>Y</b>SoilGrids 2.0 (WRB) · 250 m</div><div class="na"><b>φ</b>Se estima con la imagen satelital y en campo</div></div>
       <button class="btn primary" id="autoRun" style="width:100%">Descargar capas y llenar la tabla</button><div id="autoInfo"></div></div>`;
     $('autoRun').onclick = () => A.run(st);
     if (st.autoInfo) $('autoInfo').innerHTML = st.autoInfo;
@@ -106,8 +106,15 @@
     if (!st.units.length) { S.toast('Primero delimita la cuenca.', 'warn'); return; }
     const done = [], fail = [];
     try {
-      S.busy('Leyendo CHELSA (precipitación y temperatura)…', 0.05);
-      try { const c = await A.chelsa(st); st.layers.H = { ras: c.H, mode: 'value', factor: 1, auto: 'CHELSA' }; st.layers.t0 = { ras: c.t0, mode: 'value', factor: 1, auto: 'CHELSA' }; done.push('H', 't0'); } catch (e) { console.error(e); fail.push('H y t₀ (CHELSA)'); }
+      // En el Perú se usa PISCO (SENAMHI: pluviómetros y estaciones + satélite); fuera del Perú, CHELSA
+      let piscoOK = false;
+      if (S.Pisco && S.Pisco.inPeru(st)) {
+        S.busy('Leyendo PISCO del SENAMHI (lluvia y temperatura)…', 0.05);
+        try { if (!st.pisco || !st.pisco.T) await S.Pisco.run(st); const L = st.pisco && S.Pisco.layers(st); if (L && L.H && L.t0) { st.layers.H = { ras: L.H, mode: 'value', factor: 1, auto: 'PISCO' }; st.layers.t0 = { ras: L.t0, mode: 'value', factor: 1, auto: 'PISCO' }; done.push('H', 't0'); piscoOK = true; } } catch (e) { console.error(e); }
+        S.busy('Leyendo capas…', 0.3);
+      }
+      if (!piscoOK) S.busy('Leyendo CHELSA (precipitación y temperatura)…', 0.05);
+      if (!piscoOK) try { const c = await A.chelsa(st); st.layers.H = { ras: c.H, mode: 'value', factor: 1, auto: 'CHELSA' }; st.layers.t0 = { ras: c.t0, mode: 'value', factor: 1, auto: 'CHELSA' }; done.push('H', 't0'); } catch (e) { console.error(e); fail.push('H y t₀ (CHELSA)'); }
       S.busy('Leyendo ESA WorldCover (cobertura del suelo)…', 0.4);
       try { const r = await A.worldcover(st); st.layers.Xa = { ras: r, mode: 'worldcover', table: E.WORLDCOVER.map(x => x.slice()), factor: 1, auto: 'WorldCover' }; done.push('Xa'); } catch (e) { console.error(e); fail.push('Xa (WorldCover)'); }
       S.busy('Leyendo SoilGrids (tipos de suelo)…', 0.75);
@@ -127,7 +134,7 @@
     let h = '<p class="small ok" style="margin:8px 0 4px">✓ Tabla llenada con los promedios de cada subcuenca. Puedes ajustar las tablas de clases y volver a calcular.</p>';
     if (st.layers.Y && st.layers.Y.auto) { const m = A.unitMeans(st, st.layers.Y), d = dom('Y', m, A.WRB); h += `<details class="card"><summary>Suelos por subcuenca (Y)</summary><div class="scroll"><table><thead><tr><th>Unidad</th><th>Y</th><th>Suelos dominantes</th></tr></thead><tbody>${st.units.map((u, i) => `<tr><td>${S.esc(u.name)}</td><td>${S.fmt(m[i].v, 2)}</td><td style="white-space:normal;text-align:left">${S.esc(d[i])}</td></tr>`).join('')}</tbody></table></div></details>`; }
     if (st.layers.Xa && st.layers.Xa.auto) { const m = A.unitMeans(st, st.layers.Xa), d = dom('Xa', m, E.WORLDCOVER); h += `<details class="card"><summary>Cobertura por subcuenca (Xa)</summary><div class="scroll"><table><thead><tr><th>Unidad</th><th>Xa</th><th>Coberturas dominantes</th></tr></thead><tbody>${st.units.map((u, i) => `<tr><td>${S.esc(u.name)}</td><td>${S.fmt(m[i].v, 2)}</td><td style="white-space:normal;text-align:left">${S.esc(d[i])}</td></tr>`).join('')}</tbody></table></div></details>`; }
-    h += `<p class="fsrc"><b>Fuente:</b> elaboración propia con datos de CHELSA V2.1 (Karger et al., 2017), ESA WorldCover 2021 (Zanaga et al., 2022) y SoilGrids 2.0 (Poggio et al., 2021). Las equivalencias de clases con los coeficientes de Gavrilović (1988) son sugeridas y editables.</p>`;
+    h += `<p class="fsrc"><b>Fuente:</b> elaboración propia con datos de ${st.layers.H && st.layers.H.auto === 'PISCO' ? 'PISCOp v2.1 y PISCOt v1.1 del SENAMHI (Aybar et al., 2020; Huerta et al., 2023)' : 'CHELSA V2.1 (Karger et al., 2017)'}, ESA WorldCover 2021 (Zanaga et al., 2022) y SoilGrids 2.0 (Poggio et al., 2021). Las equivalencias de clases con los coeficientes de Gavrilović (1988) son sugeridas y editables.</p>`;
     st.autoInfo = h; if ($('autoInfo')) $('autoInfo').innerHTML = h;
   };
 })(window.SED);

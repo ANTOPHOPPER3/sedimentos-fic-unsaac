@@ -147,5 +147,20 @@
     a.forEach((v, i) => { const w = b ? bw * 0.36 : bw * 0.6, x = m.l + i * bw + (b ? bw * 0.12 : bw * 0.2); s += `<rect x="${x.toFixed(1)}" y="${Y(v).toFixed(1)}" width="${w.toFixed(1)}" height="${(Y(0) - Y(v)).toFixed(1)}" rx="3" fill="url(#${id}a)"><title>${MES[i]} PISCO: ${S.fmt(v, 1)} mm</title></rect>`; if (b && isFinite(b[i])) s += `<rect x="${(x + w + bw * 0.04).toFixed(1)}" y="${Y(b[i]).toFixed(1)}" width="${w.toFixed(1)}" height="${(Y(0) - Y(b[i])).toFixed(1)}" rx="3" fill="url(#${id}b)"><title>${MES[i]} ${S.esc(nameB)}: ${S.fmt(b[i], 1)} mm</title></rect>`; s += `<text x="${m.l + i * bw + bw / 2}" y="${H - m.b + 15}" text-anchor="middle" fill="#7a6a6d" font-size="11" font-family="Inter,Arial,sans-serif">${MES[i]}</text>`; });
     el.innerHTML = s + '</svg><div class="legend"><span><i style="background:linear-gradient(#3f9a55,#b9e2c2)"></i>PISCO (SENAMHI)</span>' + (b ? `<span><i style="background:linear-gradient(#e08a1e,#f8d7a6)"></i>${S.esc(nameB)}</span>` : '') + '</div>';
   }
+  P.inPeru = (st) => { const c = cellsOf(st); return c.length && c.every(x => x.lon >= -81.25 && x.lon <= -68.05 && x.lat >= -18.75 && x.lat <= 0.95); };
+  // capas por celda del DEM para el cálculo celda por celda: H = lluvia de la celda PISCO; t₀ = PISCOt de la celda
+  // corregida por altitud con el gradiente térmico (−6.5 °C/km por defecto) respecto a la altitud media de esa celda dentro de la cuenca
+  P.layers = (st) => {
+    const p = st.pisco, g = st.grid; if (!p || !g || !st.mask) return null;
+    const grad = ((S.Clima && S.Clima.cfg ? S.Clima.cfg().gradiente_temperatura_C_por_km : -6.5)) / 1000;
+    const byK = new Map(p.cells.map(c => [Math.round((c.lon - X0) / D) + ':' + Math.round((Y0 - c.lat) / D), c]));
+    const N = g.nx * g.ny, kOf = new Int32Array(N).fill(-1), keys = [...byK.keys()], kIdx = new Map(keys.map((k, i) => [k, i])), zs = new Float64Array(keys.length), zn = new Float64Array(keys.length);
+    for (let i = 0; i < N; i++) { if (st.mask[i] !== 1) continue; const [lat, lon] = S.G.cellLL(g, i), k = Math.round((lon - X0) / D) + ':' + Math.round((Y0 - lat) / D), j = kIdx.get(k); if (j == null) continue; kOf[i] = j; const z = g.z[i]; if (z === z) { zs[j] += z; zn[j]++; } }
+    const H = new Float32Array(N).fill(NaN), T = new Float32Array(N).fill(NaN);
+    for (let i = 0; i < N; i++) { const j = kOf[i]; if (j < 0) continue; const c = byK.get(keys[j]); H[i] = c.P; if (isFinite(c.T)) { const z = g.z[i]; T[i] = c.T + (z === z && zn[j] ? grad * (z - zs[j] / zn[j]) : 0); } }
+    const base = g.kind === 'merc' ? { proj: '+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +no_defs' } : { proj: g.proj };
+    const mk = (d, label) => Object.assign({ w: g.nx, h: g.ny, ox: g.x0, oy: g.y0, rx: g.res, ry: g.res, data: d, geo: false, label }, base);
+    return { H: mk(H, `PISCOp v2.1 ${p.ver} (SENAMHI), precipitación media anual ${p.y0}–${p.y1}, celdas de 0.1°`), t0: p.T ? mk(T, `PISCOt v1.1 (SENAMHI), temperatura media ${p.T.y0}–${p.T.y1}, corregida por altitud (${(grad * 1000).toFixed(1)} °C/km)`) : null };
+  };
   P.BIB = [BIB, BIB2, BIB3];
 })(window.SED);
