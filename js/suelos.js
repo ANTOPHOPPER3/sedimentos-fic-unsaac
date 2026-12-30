@@ -188,11 +188,12 @@
     const legH = A.cat ? leg.reduce((s2, l) => s2 + 8 + l.lines.length * 16, 0) + (items.length > 28 ? 24 : 0) + 60 : 160;
     let Wm = 900, Hm = Math.round(Wm * chh / cw); if (Hm > 1000) { Hm = 1000; Wm = Math.round(Hm * cw / chh); }
     const W = Math.max(Wm, 520) + LW + 60; mc.font = '12px Inter,Arial';
-    const src = D.ref.map(r => REF[r].replace(/<[^>]+>/g, '').split('. (')[0] + ' (' + (REF[r].match(/\((\d{4})\)/) || [, ''])[1] + ')').join('; ');
+    const cite = r => { const t = REF[r].replace(/<[^>]+>/g, ''), yr = (t.match(/\((\d{4})\)/) || [, ''])[1], au = t.split(' (')[0].trim(), n = (au.match(/&/g) || []).length + (au.match(/\., /g) || []).length; return (n >= 2 ? au.split(',')[0] + ' et al.' : au.replace(/\.$/, '')) + ' (' + yr + ')'; };
+    const src = D.ref.map(cite).join('; ');
     const srcL = wrap('Fuente: elaboración propia con ' + src + '. Relieve sombreado del DEM.', W - 48);
     const H = 84 + Math.max(Hm, legH) + 24 + srcL.length * 16 + 12;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d');
-    x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.fillStyle = '#5c1323'; x.font = '700 26px Inter,Arial'; x.fillText(`Mapa de ${D.t.toLowerCase()} de la cuenca`, 24, 40);
+    x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.fillStyle = '#5c1323'; x.font = '700 26px Inter,Arial'; x.fillText(`Mapa de ${D.t.charAt(0).toLowerCase() + D.t.slice(1)} de la cuenca`, 24, 40);
     x.font = '15px Inter,Arial'; x.fillStyle = '#555'; x.fillText(`${st.units.length > 1 ? st.units.length + ' subcuencas · ' : ''}${S.fmt(st.whole.F, 2)} km² · ${D.s}`, 24, 64);
     x.drawImage(tc, x0, y0, cw, chh, 20, 84, Wm, Hm); x.strokeStyle = '#999'; x.strokeRect(20, 84, Wm, Hm);
     // norte
@@ -203,7 +204,7 @@
     // leyenda
     const LX = Math.max(Wm, 520) + 44; let y = 110; x.font = '700 16px Inter,Arial'; x.fillStyle = '#5c1323'; x.fillText('Leyenda', LX, y); y += 10; x.font = '13px Inter,Arial';
     if (A.cat) { leg.forEach(({ it, lines }) => { y += 8; x.fillStyle = it.c.color; x.fillRect(LX, y + 2, 22, 15); x.strokeStyle = '#666'; x.strokeRect(LX, y + 2, 22, 15); x.fillStyle = '#222'; lines.forEach((t, j) => x.fillText(t, LX + 30, y + 14 + j * 16)); y += lines.length * 16; }); if (items.length > 28) { x.fillStyle = '#666'; x.fillText(`… y ${items.length - 28} unidades menores (ver tabla)`, LX, y + 22); } }
-    else { const gr = x.createLinearGradient(LX, 0, LX + 320, 0); D.ramp.forEach((c, i) => gr.addColorStop(i / (D.ramp.length - 1), c)); x.fillStyle = gr; x.fillRect(LX, y + 10, 320, 18); x.fillStyle = '#222'; x.fillText(S.fmt(A.lo, D.dec ?? 1), LX, y + 46); x.textAlign = 'right'; x.fillText(S.fmt(A.hi, D.dec ?? 1), LX + 320, y + 46); x.textAlign = 'left'; x.fillText(D.unit, LX, y + 66); x.fillText(`Media de la cuenca: ${S.fmt(A.mean, D.dec ?? 2)}`, LX, y + 90); }
+    else { const gr = x.createLinearGradient(LX, 0, LX + 320, 0); D.ramp.forEach((c, i) => gr.addColorStop(i / (D.ramp.length - 1), c)); x.fillStyle = gr; x.fillRect(LX, y + 10, 320, 18); x.fillStyle = '#222'; x.fillText(S.fmt(A.lo, D.dec ?? 1), LX, y + 46); x.textAlign = 'right'; x.fillText(S.fmt(A.hi, D.dec ?? 1), LX + 320, y + 46); x.textAlign = 'left'; x.fillText(D.unit, LX, y + 66); x.fillText(`Media de la cuenca: ${S.fmt(A.mean, D.dec ?? 2)}`, LX, y + 90); let nd = 0, nt = 0; for (let i = 0; i < st.mask.length; i++) if (st.mask[i] === 1) { nt++; if (!A.color(i)) nd++; } if (nd) { x.fillStyle = '#dcdcdc'; x.fillRect(LX, y + 108, 22, 15); x.strokeStyle = '#666'; x.strokeRect(LX, y + 108, 22, 15); x.fillStyle = '#222'; x.fillText(`Sin dato: roca, nieve o agua (${S.fmt(nd / nt * 100, 1)} %)`, LX + 30, y + 120); } }
     x.font = '12px Inter,Arial'; x.fillStyle = '#666'; srcL.forEach((t, j) => x.fillText(t, 24, 84 + Math.max(Hm, legH) + 28 + j * 16));
     const url = cv.toDataURL('image/png'); return url;
   }
