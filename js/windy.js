@@ -46,7 +46,7 @@
     const N = 15, dlat = Math.max((n - s) / (N - 1), 0.05), dlon = Math.max((e - w) / (N - 1), 0.05);
     const lats = [], lons = [];
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { lats.push((s + i * dlat).toFixed(3)); lons.push((((w + j * dlon + 540) % 360) - 180).toFixed(3)); }
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=wind_speed_10m,wind_direction_10m,precipitation,temperature_2m,wind_gusts_10m,cloud_cover&models=${ST.model}&past_days=1&forecast_days=8&wind_speed_unit=ms&timezone=GMT&cell_selection=land`;
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=wind_speed_10m,wind_direction_10m,precipitation,precipitation_probability,temperature_2m,wind_gusts_10m,cloud_cover&models=${ST.model}&past_days=1&forecast_days=8&wind_speed_unit=ms&timezone=GMT&cell_selection=land`;
     ST.busy = true; status('Descargando pronóstico…');
     try {
       const r = await fetch(url);
@@ -55,20 +55,20 @@
       let j = await r.json(); if (!Array.isArray(j)) j = [j];
       const times = j[0].hourly.time.map(t => new Date(t + 'Z')), nt = times.length, np = N * N;
       const mk = () => Array.from({ length: nt }, () => new Float32Array(np));
-      const U = mk(), V = mk(), P = mk(), T = mk(), Sp = mk(), Gu = mk(), Cl = mk();
+      const U = mk(), V = mk(), P = mk(), T = mk(), Sp = mk(), Gu = mk(), Cl = mk(), Pp = mk(); let hasPp = false;
       j.forEach((o, p) => {
         const h = o.hourly;
         for (let t = 0; t < nt; t++) {
           const sp = h.wind_speed_10m[t], d = h.wind_direction_10m[t];
           const ok = sp != null && d != null, rad = (d || 0) * Math.PI / 180;
           U[t][p] = ok ? -sp * Math.sin(rad) : 0; V[t][p] = ok ? -sp * Math.cos(rad) : 0; Sp[t][p] = ok ? sp : 0;
-          P[t][p] = h.precipitation[t] ?? 0; T[t][p] = h.temperature_2m[t] ?? NaN; Gu[t][p] = (h.wind_gusts_10m || [])[t] ?? (ok ? sp : 0); Cl[t][p] = (h.cloud_cover || [])[t] ?? 0;
+          P[t][p] = h.precipitation[t] ?? 0; T[t][p] = h.temperature_2m[t] ?? NaN; Gu[t][p] = (h.wind_gusts_10m || [])[t] ?? (ok ? sp : 0); Cl[t][p] = (h.cloud_cover || [])[t] ?? 0; const pp = (h.precipitation_probability || [])[t]; if (pp != null) hasPp = true; Pp[t][p] = pp ?? NaN;
         }
       });
       // rellena temperaturas vacías (mar sin dato) con el vecino válido más cercano
       T.forEach(a => { for (let p = 0; p < np; p++) if (!isFinite(a[p])) { let best = NaN, bd = 1e9; for (let q = 0; q < np; q++) if (isFinite(a[q])) { const d = (((q / N) | 0) - ((p / N) | 0)) ** 2 + (q % N - p % N) ** 2; if (d < bd) { bd = d; best = a[q]; } } a[p] = best; } });
       const now = Date.now(); let t0 = times.findIndex(t => t.getTime() > now); t0 = t0 < 1 ? 0 : t0 - 1 + (now - times[t0 - 1].getTime()) / 3.6e6;
-      ST.data = { N, s, w, dlat, dlon, times, U, V, P, T, S: Sp, G: Gu, C: Cl, bbox: [s, w, s + (N - 1) * dlat, w + (N - 1) * dlon], model: ST.model, at: new Date() };
+      ST.data = { N, s, w, dlat, dlon, times, U, V, P, T, S: Sp, G: Gu, C: Cl, Pp: hasPp ? Pp : null, bbox: [s, w, s + (N - 1) * dlat, w + (N - 1) * dlon], model: ST.model, at: new Date() };
       if (!ST.tSet) { ST.t = t0; ST.tSet = true; } else ST.t = Math.min(ST.t, nt - 1);
       ST.now = t0;
       status(`${MODELS.find(m => m[0] === ST.model)[1]} · actualizado ${ST.data.at.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}`);
@@ -99,7 +99,7 @@
     [fctx, pctx, dctx].forEach(x => x.setTransform(DPR, 0, 0, DPR, 0, 0));
     const step = 6, gw = Math.ceil(sz.x / step) + 1, gh = Math.ceil(sz.y / step) + 1, lat = new Float32Array(gw * gh), lon = new Float32Array(gw * gh);
     for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { const ll = map.containerPointToLatLng([x * step, y * step]); lat[y * gw + x] = ll.lat; let lo = ll.lng; const d = ST.data; if (d) { while (lo < d.w - 180) lo += 360; while (lo > d.w + 180) lo -= 360; } lon[y * gw + x] = lo; }
-    view = { W: sz.x, H: sz.y, step, gw, gh, lat, lon, u: new Float32Array(gw * gh), v: new Float32Array(gw * gh), val: new Float32Array(gw * gh), rain: new Float32Array(gw * gh), sp: new Float32Array(gw * gh), img: new ImageData(gw, gh), off: document.createElement('canvas') };
+    view = { W: sz.x, H: sz.y, step, gw, gh, lat, lon, u: new Float32Array(gw * gh), v: new Float32Array(gw * gh), val: new Float32Array(gw * gh), rain: new Float32Array(gw * gh), pf: new Float32Array(gw * gh), sp: new Float32Array(gw * gh), img: new ImageData(gw, gh), off: document.createElement('canvas') };
     view.off.width = gw; view.off.height = gh;
   }
   // lluvia acumulada en las 24 h siguientes a la hora elegida (en cada nodo de la grilla)
@@ -115,7 +115,9 @@
     const hrs = L.hours || 24, arr = isAcc ? accArr(hrs) : d[L.key], tt = isAcc ? 0 : ST.t;
     for (let i = 0; i < n; i++) {
       const la = view.lat[i], lo = view.lon[i], u = sample(d.U, ST.t, la, lo), v = sample(d.V, ST.t, la, lo);
-      view.val[i] = sample(arr, tt, la, lo); view.rain[i] = isAcc ? Math.max(0, view.val[i]) / (hrs / 4) : Math.max(0, sample(d.P, ST.t, la, lo)); // en «Lluvia 24 h» las gotas marcan dónde lloverá view.u[i] = u; view.v[i] = v; view.sp[i] = Math.hypot(u, v);
+      view.val[i] = sample(arr, tt, la, lo); view.rain[i] = isAcc ? Math.max(0, view.val[i]) / (hrs / 4) : Math.max(0, sample(d.P, ST.t, la, lo));
+      // probabilidad de precipitación del conjunto de modelos: la llovizna que sólo da un modelo (sesgo típico) no se pinta
+      if (!isAcc && d.Pp) { const pp = sample(d.Pp, ST.t, la, lo); view.pf[i] = isFinite(pp) ? S.clamp((pp - 30) / 40, 0, 1) : 1; view.rain[i] *= view.pf[i] >= 0.5 ? 1 : 0; } else view.pf[i] = 1; // en «Lluvia 24 h» las gotas marcan dónde lloverá view.u[i] = u; view.v[i] = v; view.sp[i] = Math.hypot(u, v);
     }
     // escala local: la paleta completa se reparte en el rango que hay en pantalla, así se notan las diferencias (en la sierra el viento es suave)
     let [lo, hi] = L.dom;
@@ -126,12 +128,12 @@
     }
     ST.rng = [lo, hi];
     // umbral de lluvia perceptible: 0.2 mm/h (por debajo son trazas); acumulados: 1 mm en 24 h. Ligera < 2.5 mm/h, moderada 2.5–7.6, fuerte > 7.6 (AMS)
-    const thr = isAcc ? 1 * hrs / 24 : 0.2, full = isAcc ? 10 * hrs / 24 : 4;
+    const thr = isAcc ? 1 * hrs / 24 : 0.5, full = isAcc ? 10 * hrs / 24 : 4;
     for (let i = 0; i < n; i++) {
-      const val = view.val[i]; let f = (val - lo) / (hi - lo || 1); if (isRain) f = Math.sqrt(Math.max(0, f));
+      const val = view.val[i]; let f = (val - lo) / (hi - lo || 1);
       const c = S.clamp(Math.round(f * 255), 0, 255) * 3;
       px[i * 4] = lt[c]; px[i * 4 + 1] = lt[c + 1]; px[i * 4 + 2] = lt[c + 2];
-      px[i * 4 + 3] = isRain ? (val < thr ? 0 : Math.round(255 * (0.25 + 0.7 * S.clamp((val - thr) / (full - thr), 0, 1) ** 0.7))) : isCloud ? Math.round(255 * S.clamp(val / 100, 0, 1) ** 0.8) : 255; // sin lluvia = transparente (se ve el mapa); con lluvia, color intenso
+      px[i * 4 + 3] = isRain ? (val < thr ? 0 : Math.round(255 * (0.3 + 0.65 * S.clamp((val - thr) / (full - thr), 0, 1) ** 0.7) * (isAcc ? 1 : view.pf[i]))) : isCloud ? Math.round(255 * S.clamp(val / 100, 0, 1) ** 0.8) : 255; // sin lluvia = transparente (se ve el mapa); con lluvia, color intenso
     }
     // velocidad de las partículas en pantalla: proporcional al viento y normalizada para que se vea a cualquier escala
     const p90 = Math.max(0.6, qtl(view.sp, n, 0.9)), k = 2.4 / p90;
@@ -139,7 +141,7 @@
     view.off.getContext('2d').putImageData(view.img, 0, 0);
     fctx.clearRect(0, 0, view.W, view.H); fctx.globalAlpha = ST.opacity; fctx.imageSmoothingEnabled = true; fctx.imageSmoothingQuality = 'high';
     const pxPerDeg = view.W / Math.max(1e-6, map.getBounds().getEast() - map.getBounds().getWest()), cellPx = pxPerDeg * Math.min(d.dlat, d.dlon);
-    fctx.filter = `blur(${S.clamp(cellPx * 0.18, 2, 26).toFixed(1)}px)`; // suaviza como Windy
+    fctx.filter = `blur(${S.clamp(cellPx * (isRain ? 0.1 : 0.18), 2, isRain ? 12 : 26).toFixed(1)}px)`; // suaviza como Windy
     fctx.drawImage(view.off, 0, 0, view.gw * view.step, view.gh * view.step); fctx.filter = 'none'; fctx.globalAlpha = 1;
     if (ui) legend();
     updateBubble();
@@ -148,7 +150,7 @@
   const at = (arr, x, y) => arr[Math.round(y / view.step) * view.gw + Math.round(x / view.step)] || 0;
   function seed(p) { p.x = Math.random() * view.W; p.y = Math.random() * view.H; p.age = 0; p.max = 60 + Math.random() * 90; return p; }
   // gotas: aparecen donde llueve, más densas cuanto más fuerte es la lluvia, y caen inclinadas por el viento
-  const RAIN_MIN = 0.3; // mm/h: gotas sólo con lluvia que se nota
+  const RAIN_MIN = 1; // mm/h: gotas sólo con lluvia que se nota
   function seedDrop(q) { for (let k = 0; k < 6; k++) { const x = Math.random() * view.W, y = Math.random() * view.H, r = at(view.rain, x, y); if (r >= RAIN_MIN && Math.random() < Math.min(1, r / 6)) { q.x = x; q.y = y; q.age = 0; q.max = 14 + Math.random() * 16; q.r = r; return q; } } q.age = 1e9; return q; }
   function reset() {
     cancelAnimationFrame(raf); if (!W.active) return;
@@ -230,15 +232,15 @@
     const L = LAYERS[ST.layer], [a, b] = ST.rng || L.dom, isRain = ST.layer === 'rain' || L.key === 'A'; let unit = L.unit, f = 1;
     if (ST.layer === 'wind' || ST.layer === 'gust') [unit, f] = WUNITS[ST.wu];
     const ticks = isRain ? nice(0, b, 4).filter(v => v <= b) : nice(a, b, 5);
-    const pos = v => isRain ? Math.sqrt(S.clamp(v / (b || 1), 0, 1)) * 100 : S.clamp((v - a) / (b - a || 1), 0, 1) * 100;
+    const pos = v => isRain ? S.clamp(v / (b || 1), 0, 1) * 100 : S.clamp((v - a) / (b - a || 1), 0, 1) * 100;
     const grad = Array.from({ length: 24 }, (_, i) => { const t = i / 23, lt = lut(ST.layer), c = Math.round(t * 255) * 3; return `rgb(${lt[c]},${lt[c + 1]},${lt[c + 2]}) ${(t * 100).toFixed(1)}%`; }).join(',');
     const fm = v => { const x = v * f; return Math.abs(x) < 10 && x % 1 ? x.toFixed(1) : Math.round(x); };
     $('wxLeg').innerHTML = `<span class="u">${unit}</span><div class="g" style="background:linear-gradient(90deg,${grad})">${ticks.map(v => `<i style="left:${pos(v)}%">${fm(v)}</i>`).join('')}</div>`;
-    $('wxLeg').title = isRain ? (L.key === 'A' ? 'Escala fija. Transparente: menos de 1 mm por día.' : 'Escala fija. Transparente: menos de 0.2 mm/h (sin lluvia o trazas). Ligera hasta 2.5 mm/h, moderada hasta 7.6, fuerte más de 7.6.') : (ST.local ? 'Escala local: colores ajustados al rango en pantalla. ' : 'Escala global fija. ') + (ST.layer === 'wind' || ST.layer === 'gust' ? 'Clic para cambiar la unidad.' : '');
+    $('wxLeg').title = isRain ? (L.key === 'A' ? 'Escala fija. Transparente: menos de 1 mm por día.' : 'Escala fija. Se pinta la lluvia de 0.5 mm/h o más con probabilidad de precipitación de al menos 50 %; más transparente cuanto menos probable. Ligera hasta 2.5 mm/h, moderada hasta 7.6, fuerte más de 7.6.') : (ST.local ? 'Escala local: colores ajustados al rango en pantalla. ' : 'Escala global fija. ') + (ST.layer === 'wind' || ST.layer === 'gust' ? 'Clic para cambiar la unidad.' : '');
   }
   // si en la hora elegida no llueve en pantalla, avisa cuándo llueve en los próximos días
   function rainHint() {
-    const d = ST.data; if (!d || !view) return; const n = view.gw * view.gh; let mx = 0; for (let i = 0; i < n; i++) mx = Math.max(mx, view.rain[i]); if (mx >= 0.2) return;
+    const d = ST.data; if (!d || !view) return; const n = view.gw * view.gh; let mx = 0; for (let i = 0; i < n; i++) mx = Math.max(mx, view.rain[i]); if (mx >= 0.5) return;
     let best = -1, bv = 0; for (let t = Math.ceil(ST.t); t < d.times.length; t++) { let m = 0; const P = d.P[t]; for (let p = 0; p < P.length; p++) m = Math.max(m, P[p]); if (m > bv + 0.05) { bv = m; best = t; } if (bv > 1) break; }
     if (best >= 0 && bv > 0.1) S.toast(`Ahora no llueve en esta zona. La próxima lluvia del pronóstico: ${fmtT(d.times[best])} (hasta ${S.fmt(bv, 1)} mm/h). Mueve la línea de tiempo o pulsa ▶. También puedes ver «Lluvia 24 h».`, 'info', 9000);
   }
@@ -273,7 +275,7 @@
     let lo = lng; while (lo < d.w - 180) lo += 360; while (lo > d.w + 180) lo -= 360;
     const u = sample(d.U, ST.t, lat, lo), v = sample(d.V, ST.t, lat, lo), sp = Math.hypot(u, v), dir = (Math.atan2(-u, -v) * 180 / Math.PI + 360) % 360;
     const p = Math.max(0, sample(d.P, ST.t, lat, lo)), t = sample(d.T, ST.t, lat, lo), when = new Date(Math.round((d.times[0].getTime() + ST.t * 3.6e6) / 3.6e6) * 3.6e6);
-    const pop = L.popup({ className: 'wxpop', maxWidth: 280 }).setLatLng(e.latlng).setContent(`<b>${fmtT(when)}</b><br>Viento: <b>${S.fmt(sp, 1)} m/s</b> (${S.fmt(sp * 3.6, 0)} km/h) del ${DIRS[Math.round(dir / 22.5) % 16]}<br>Ráfagas: <b>${S.fmt(sample(d.G, ST.t, lat, lo), 1)} m/s</b> · nubosidad <b>${S.fmt(sample(d.C, ST.t, lat, lo), 0)} %</b><br>Lluvia: <b>${S.fmt(p, 1)} mm/h</b> (${intens(p)}) · 24 h: <b>${S.fmt(sample(accArr(24), 0, lat, lo), 1)}</b> · 3 días: <b>${S.fmt(sample(accArr(72), 0, lat, lo), 1)}</b> · 7 días: <b>${S.fmt(sample(accArr(168), 0, lat, lo), 0)} mm</b><br>Temperatura: <b>${S.fmt(t, 1)} °C</b><br><span style="color:#888;font-size:11px">${MODELS.find(m => m[0] === d.model)[1]} vía Open-Meteo · interpolado</span>`).openOn(map);
+    const pop = L.popup({ className: 'wxpop', maxWidth: 280 }).setLatLng(e.latlng).setContent(`<b>${fmtT(when)}</b><br>Viento: <b>${S.fmt(sp, 1)} m/s</b> (${S.fmt(sp * 3.6, 0)} km/h) del ${DIRS[Math.round(dir / 22.5) % 16]}<br>Ráfagas: <b>${S.fmt(sample(d.G, ST.t, lat, lo), 1)} m/s</b> · nubosidad <b>${S.fmt(sample(d.C, ST.t, lat, lo), 0)} %</b><br>Lluvia: <b>${S.fmt(p, 1)} mm/h</b> (${intens(p)})${d.Pp ? ` · probabilidad <b>${S.fmt(sample(d.Pp, ST.t, lat, lo), 0)} %</b>` : ''} · 24 h: <b>${S.fmt(sample(accArr(24), 0, lat, lo), 1)}</b> · 3 días: <b>${S.fmt(sample(accArr(72), 0, lat, lo), 1)}</b> · 7 días: <b>${S.fmt(sample(accArr(168), 0, lat, lo), 0)} mm</b><br>Temperatura: <b>${S.fmt(t, 1)} °C</b><br><span style="color:#888;font-size:11px">${MODELS.find(m => m[0] === d.model)[1]} vía Open-Meteo · interpolado</span>`).openOn(map);
     pop.setContent(pop.getContent() + `<div class="wxnow" style="margin-top:6px;padding-top:6px;border-top:1px solid #0002">Consultando las condiciones actuales en este punto exacto…</div>`);
     nowAt(lat, lng).then(h => { const el = pop.getElement() && pop.getElement().querySelector('.wxnow'); if (el) el.innerHTML = h; }).catch(() => { const el = pop.getElement() && pop.getElement().querySelector('.wxnow'); if (el) el.textContent = 'No se pudo consultar el punto exacto.'; });
   }
