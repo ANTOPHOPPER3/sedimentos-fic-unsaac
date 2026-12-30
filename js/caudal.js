@@ -25,10 +25,12 @@
 
   /* ---------- descarga ---------- */
   async function getJSON(url) {
-    for (let k = 0; k < 3; k++) {
-      const r = await fetch(url); if (r.status === 429) { await S.sleep(4000 * (k + 1)); continue; }
-      if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
+    let err = null;
+    for (let k = 0; k < 4; k++) {
+      try { const r = await fetch(url); if (r.status === 429 || r.status >= 500) { err = new Error('HTTP ' + r.status); await S.sleep(3000 * (k + 1)); continue; } if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
+      catch (e) { err = e; await S.sleep(2000 * (k + 1)); }
     }
+    if (err) throw err;
     throw new Error('límite de consultas, intenta en un minuto');
   }
   // GloFAS tiene celdas de 0.05° (≈ 5 km): el punto puede caer en una celda de una quebrada vecina. Se revisan las 3 × 3 celdas
@@ -48,7 +50,7 @@
       const uniq = []; cells.forEach(c => { if (!uniq.some(u => Math.abs(u.lat - c.lat) < 1e-4 && Math.abs(u.lon - c.lon) < 1e-4)) uniq.push(c); });
       const mx = Math.max(...uniq.map(c => c.mean || 0));
       const main = forceCell ? uniq[0] : uniq.filter(c => c.mean >= 0.5 * mx).sort((a, b) => a.dist - b.dist)[0];
-      S.busy('Descargando el pronóstico (7 meses)…', 0.8);
+      S.busy('Descargando el pronóstico (7 meses)…', 0.8); await S.sleep(1200);
       let fc = null;
       try {
         const f = await getJSON(`${API}?latitude=${main.lat}&longitude=${main.lon}&daily=river_discharge,river_discharge_p25,river_discharge_p75,river_discharge_min,river_discharge_max&forecast_days=210`);
@@ -122,8 +124,8 @@
       }
     }
     if (o.lines) o.lines.forEach(([v, col, lab]) => { if (!isFinite(v) || v > ymax) return; s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${col}" stroke-width="1.4" stroke-dasharray="6 4"/><text x="${W - m.r - 4}" y="${Y(v) - 4}" text-anchor="end" fill="${col}" font-size="10.5" font-weight="700" ${FT}>${lab}</text>`; });
-    const ya = new Date(t0).getUTCFullYear(), yb = new Date(tEnd).getUTCFullYear(), span = yb - ya, step = span > 30 ? 4 : span > 15 ? 2 : 1;
-    if (span >= 2) for (let y = ya + 1; y <= yb; y++) { if ((y - ya) % step) continue; const x = X(Date.UTC(y, 0, 1)); s += `<line x1="${x}" x2="${x}" y1="${H - m.b}" y2="${H - m.b + 4}" stroke="#b9a9ac"/>` + tx(x, H - m.b + 16, y, 'text-anchor="middle"'); }
+    const ya = new Date(t0).getUTCFullYear(), yb = new Date(tEnd).getUTCFullYear(), span = yb - ya, step = [1, 2, 5, 10].find(k => (W - m.l - m.r) / (span / k) >= 38) || 10;
+    if (span >= 2) for (let y = ya + 1; y <= yb; y++) { if (y % step) continue; const x = X(Date.UTC(y, 0, 1)); s += `<line x1="${x}" x2="${x}" y1="${H - m.b}" y2="${H - m.b + 4}" stroke="#b9a9ac"/>` + tx(x, H - m.b + 16, y, 'text-anchor="middle"'); }
     else { for (let t = t0; t <= tEnd; t += 86400e3) { const d = new Date(t); if (d.getUTCDate() !== 1) continue; const x = X(t); s += tx(x, H - m.b + 16, MES[d.getUTCMonth()] + (d.getUTCMonth() === 0 ? ' ' + d.getUTCFullYear() : ''), 'text-anchor="middle"'); } }
     el.innerHTML = s + '</svg>' + leg([['linear-gradient(#1f6fb4,#7cc3ec)', 'Registro diario (reanálisis GloFAS)'], ...(fcOk ? [['#c2462a', 'Pronóstico (media del conjunto)', 'height:3px;vertical-align:3px'], ['#e8862a66', 'Rango p25–p75'], ['#f2a13a38', 'Rango mín–máx del conjunto']] : []), ...(o.lines || []).filter(l => isFinite(l[0]) && l[0] <= ymax).map(([v, col, lab]) => [col, lab, 'height:2px;vertical-align:4px'])]);
   };
@@ -185,7 +187,7 @@
     if (st.caudal && st.caudal.point && Math.hypot(st.caudal.point.lat - P.lat, st.caudal.point.lon - P.lon) > 0.01) st.caudal = { ref: st.caudal.ref, design: st.caudal.design, corr: st.caudal.corr, stale: true }; // cambió el punto de salida
     const c = st.caudal && st.caudal.days ? st.caudal : null;
     let h = `<h3><span class="step">3</span>Caudal del río (GloFAS)</h3>
-      <p class="small muted">Caudal diario simulado por el Sistema Global de Alerta de Inundaciones de Copernicus (GloFAS v4, celdas de ≈ 5 km), desde 1984 hasta ayer, más el pronóstico de los próximos 7 meses. Punto: <b>${S.esc(P.src)}</b> (${S.fmt(P.lat, 4)}, ${S.fmt(P.lon, 4)}). En cuencas andinas GloFAS puede tener sesgo: compáralo con aforos o estudios y corrígelo abajo.</p>
+      <p class="small muted">Caudal diario simulado por el Sistema Global de Alerta de Inundaciones de Copernicus (GloFAS v4, celdas de ≈ 5 km), desde el inicio del registro en la celda hasta ayer, más el pronóstico de los próximos 7 meses. Punto: <b>${S.esc(P.src)}</b> (${S.fmt(P.lat, 4)}, ${S.fmt(P.lon, 4)}). En cuencas andinas GloFAS puede tener sesgo: compáralo con aforos o estudios y corrígelo abajo.</p>
       <button class="btn primary" id="qGet" style="width:100%">${c ? 'Volver a descargar' : 'Descargar caudales GloFAS del río'}</button>`;
     if (c) {
       const f = factors(c), mon = Q.monthly(c), qm = mon.reduce((a, b) => a + b, 0) / 12, fA = c.ref.q.every(isFinite) ? c.ref.q.reduce((a, b) => a + b, 0) / c.mon.reduce((a, b) => a + b, 0) : NaN;
