@@ -7,7 +7,7 @@
   const cv = () => $('simCanvas');
   let K = 1, off = null;
 
-  U._readPrm = () => readPrm(); U._setDomain = d => setDomain(d); U._dom = () => dom;
+  U._readPrm = () => readPrm(); U._setDomain = (d, q) => setDomain(d, q); U._dom = () => dom;
   U._dbg = () => sim && ({ tm: sim.tm, steps: sim.steps, dt: sim.dtLast, morfac: sim.prm.morfac, eff: sim.morfacEff, maxdz: sim.prm.maxdz, smooth: sim.prm.smooth, d50: sim.prm.d50, warm: sim.warm, N: sim.d.N });
   U.init = (m, l) => {
     map = m; lyr = l;
@@ -43,7 +43,8 @@
     c.addEventListener('pointermove', e => { if (tool && e.buttons && (tool === 'struct' || tool === 'erase')) act(e, false); });
     $('sCutB').onclick = () => { const h = !$('sCutP').hidden; $('sCutP').hidden = h; $('sCutB').classList.toggle('on', !h); cutChart(); };
     $('sCutX').onclick = () => { $('sCutP').hidden = true; $('sCutB').classList.remove('on'); cutChart(); };
-    $('sCutL').onclick = () => { if (dom) { dom.cut = null; dom.cutKind = null; cutChart(); } };
+    $('sCutL').onclick = () => { if (dom) { dom.cut = null; dom.cutKind = null; U._life.on = false; $('sLife').classList.remove('on'); cutChart(); } };
+    $('sLife').onclick = () => { U._life.on = !U._life.on; $('sLife').classList.toggle('on', U._life.on); if (U._life.timer) { clearInterval(U._life.timer); U._life.timer = 0; } $('sCutP').hidden = false; $('sCutB').classList.add('on'); if (U._life.on) { dom._life = null; lifeChart(); } else cutChart(); };
     $('sRec').onclick = toggleRec;
     $('s3d').onclick = toggle3D;
     $('sTif').onclick = () => { if (!sim) return; S.download('cambio_del_lecho.tif', M.toTIFF(sim, 'dz')); };
@@ -64,9 +65,10 @@
     setDomain(d);
     S.toast(`Tramo listo: ${d.nx} × ${d.ny} celdas de ${S.fmt(d.dx, 2)} m. Marca la entrada de caudal y la estructura en el visor.`, 'ok', 8000);
   };
-  function setDomain(d) {
-    dom = d; sim = null; bg = null; $('simCfg').hidden = false;
+  function setDomain(d, quiet) {
+    dom = d; sim = null; bg = null; $('simCfg').hidden = false; S.Bati && S.Bati.onDomain(d);
     const nb = S.num($('nBed').value, 0.04); for (let i = 0; i < d.N; i++) if (!d.struct[i]) d.nman[i] = nb;
+    if (quiet) return;
     S.toast(d.name + ': configura los datos y pulsa «Abrir visor y simular».', 'info');
     $('openSim').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
@@ -390,8 +392,51 @@
     for (let k = 0; k < n; k++) { if (free(k)) D.bed[k] = D.bed0[k] + dzs[k]; if (isFinite(D.eta[k])) D.eta[k] = etas[k] > D.bed[k] + 0.005 ? etas[k] : NaN; }
     return D;
   }
+  /* ---------- vida útil del barraje ---------- */
+  // El arrastre de fondo que llega queda atrapado aguas arriba del barraje como una cuña (delta) cuya superficie superior
+  // tiene la mitad de la pendiente original del río (Morris y Fan, 1998). El barraje se colmata cuando la cuña llega a la cresta.
+  function lifeSetup() {
+    const ob = (dom.obras || []).find(o => o.type === 'bocatoma' || o.type === 'presa'); if (!ob) return null;
+    const p = readPrm(), Qb = Math.max(0, p.Gyear) * p.bedFrac, key = [dom.obras.length, ob.crest, Qb, p.S0, dom.bathy ? dom.bathy.vol || dom.bathy.cells : 0].join('|');
+    if (dom._life && dom._life.key === key) return dom._life;
+    const crest = ob.type === 'presa' ? ob.crest - ob.prm.da : ob.crest, Sd = p.S0 / 2, half = ob.type === 'bocatoma' ? ob.prm.bc / 2 : ob.prm.bk / 2 + ob.prm.H * ob.prm.tu;
+    const { nx, ny } = dom, dx = dom.dx, mark = new Uint8Array(dom.N), dist = new Float32Array(dom.N), F0 = ob.F, loc = (r, c) => { const vr = r - F0.P0[0], vc = c - F0.P0[1]; return [(vr * F0.t[0] + vc * F0.t[1]) * dx, (vr * F0.n[0] + vc * F0.n[1]) * dx]; };
+    // relleno por inundación desde la cara aguas arriba del barraje: celdas que quedarían bajo la cuña llena
+    const stack = [];
+    for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) { const [sv, q] = loc(r, c); if (sv >= 0 && sv <= F0.L && q < -half && q >= -half - 2 * dx) { const i = r * nx + c; if (!dom.wall[i] && !dom.struct[i] && dom.z0[i] < crest) { mark[i] = 1; dist[i] = Math.max(0, -q - half); stack.push(i); } } }
+    while (stack.length) { const i = stack.pop(), r = (i / nx) | 0, c = i % nx;
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const rr = r + a, cc = c + b; if (rr < 0 || cc < 0 || rr >= ny || cc >= nx) continue; const j = rr * nx + cc; if (mark[j] || dom.wall[j] || dom.struct[j]) continue;
+        const [, q] = loc(rr, cc); if (q >= -half) continue; const dj = Math.max(0, -q - half); if (dom.z0[j] < crest + Sd * dj) { mark[j] = 1; dist[j] = dj; stack.push(j); } } }
+    const cells = []; for (let i = 0; i < dom.N; i++) if (mark[i]) cells.push(i);
+    const V = l => { let v = 0; for (const i of cells) { const sf = l + Sd * dist[i]; if (sf > dom.z0[i]) v += sf - dom.z0[i]; } return v * dx * dx; };
+    const Vmax = V(crest);
+    // la cuña completa puede salir del tramo modelado: estimación prismática con el ancho del barraje y la pendiente del río
+    const Hd = crest - ob.zb, Lw = Hd / (p.S0 - Sd), Vfull = 0.5 * Hd * Lw * F0.L, reach = Math.max(...cells.map(i => dist[i]), 0);
+    let zmin = Infinity; for (const i of cells) zmin = Math.min(zmin, dom.z0[i] - Sd * dist[i]);
+    return dom._life = { key, ob, crest, Sd, mark, dist, cells, V, Vmax, Vfull, Lw, reach, truncated: reach < Lw * 0.95, Qb, zmin, Hd, S0: p.S0, Gyear: p.Gyear, bedFrac: p.bedFrac };
+  }
+  function lifeLevel(L, vol) { if (vol >= L.Vmax) return L.crest; let lo = L.zmin, hi = L.crest; for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2; if (L.V(m) > vol) hi = m; else lo = m; } return (lo + hi) / 2; }
+  function lifeData(line, L, lev) {
+    const D = secData(line); // misma geometría del corte; el lecho se reemplaza por la cuña de sedimento del año elegido
+    D.rc.forEach(([r, c], k) => { const i = Math.round(r) * dom.nx + Math.round(c); D.eta[k] = NaN; if (!isFinite(D.cTop[k])) { D.bed0[k] = dom.z0[i]; D.bed[k] = L.mark[i] ? Math.max(dom.z0[i], lev + L.Sd * L.dist[i]) : dom.z0[i]; } else { D.bed[k] = D.bed0[k] = D.cTop[k]; } });
+    return D;
+  }
+  U._life = { year: 0, on: false, timer: 0 };
+  function lifeChart() {
+    const L = lifeSetup(), el = $('sCutC'); if (!L) { $('sCutT').textContent = 'Vida útil: coloca primero una bocatoma o una presa con «Obras».'; el.innerHTML = ''; return; }
+    const Vtot = L.truncated ? L.Vfull : L.Vmax, N = L.Qb > 0 ? Vtot / L.Qb : Infinity, yMax = Math.max(1, Math.ceil(isFinite(N) ? N * 1.15 : 50)), Y = S.clamp(U._life.year, 0, yMax);
+    const volIn = L.Qb * Y, frac = Math.min(1, volIn / Vtot), lev = lifeLevel(L, frac * L.Vmax), line = dom.cut || riverLine(), D = lifeData(line, L, lev);
+    $('sCutT').innerHTML = `⏳ Vida útil del barraje · año <b>${Y.toFixed(Y < 10 ? 1 : 0)}</b> · colmatado <b>${S.fmt(frac * 100, 0)} %</b> · ${isFinite(N) ? `se llena en <b>${S.fmt(N, N < 10 ? 1 : 0)} años</b>` : 'sin aporte de sedimento'}`;
+    S.sectionChart(el, D, { h: Math.max(120, el.clientHeight - 58), xlab: 'distancia desde la entrada (m)' });
+    const info = document.createElement('div'); info.className = 'small'; info.style.cssText = 'display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:2px';
+    info.innerHTML = `<button class="btn" id="lfPlay" style="min-height:26px">${U._life.timer ? '❚❚' : '▶'} Animar</button><input type="range" id="lfY" min="0" max="${yMax}" step="${yMax > 40 ? 1 : 0.1}" value="${Y}" style="flex:1;min-width:160px;accent-color:#8f2236"><span>Arrastre de fondo que llega: <b>${S.fmtInt(L.Qb)} m³/año</b> (${S.fmt(L.bedFrac * 100, 0)} % de G = ${S.fmtInt(L.Gyear)} m³/año) · poza: <b>${S.fmtInt(Vtot)} m³</b>${L.truncated ? ` (cuña de ${S.fmtInt(L.Lw)} m; el tramo modelado cubre ${S.fmtInt(L.reach)} m: ${S.fmtInt(L.Vmax)} m³)` : ''} · cuña con pendiente S/2 (Morris y Fan, 1998)</span>`;
+    el.appendChild(info);
+    $('lfY').oninput = e => { U._life.year = +e.target.value; lifeChart(); };
+    $('lfPlay').onclick = () => { if (U._life.timer) { clearInterval(U._life.timer); U._life.timer = 0; lifeChart(); return; } if (U._life.year >= yMax) U._life.year = 0; U._life.timer = setInterval(() => { U._life.year = Math.min(yMax, U._life.year + yMax / 120); if (U._life.year >= yMax) { clearInterval(U._life.timer); U._life.timer = 0; } lifeChart(); }, 90); lifeChart(); };
+  }
   function cutChart() {
     if (!wd || !dom) return;
+    if (U._life.on && !$('sCutP').hidden) { if (!U._life.timer) lifeChart(); return; }
     const open = !$('sCutP').hidden; if (S.V3.simCutLine) S.V3.simCutLine(open ? (U._cutRC || null) : null);
     if (!open) return;
     const line = dom.cut || riverLine(); if (!dom.cut) dom.cutKind = null;

@@ -293,12 +293,14 @@ details summary{cursor:pointer;font-weight:600;color:var(--deep)}
     <div class="row"><button class="btn blue" id="simEx">Tramo de ejemplo con barraje</button><button class="btn" id="simCrop">Recortar del terreno cargado</button></div>
     <p class="small muted">Para una bocatoma usa el DEM del dron o del levantamiento (pestaña Terreno → Mi DEM). El SRTM de 30 m es muy grueso para estructuras.</p>
     <div id="simCfg" hidden>
-      <h3><span class="step">2</span>Caudales</h3>
+      <h3><span class="step">2</span>Batimetría del cauce</h3>
+      <div id="batiBox"></div>
+      <h3><span class="step">3</span>Caudales</h3>
       <div class="seg"><label><input type="radio" name="simMode" value="anual" checked>Período mensual</label><label><input type="radio" name="simMode" value="evento">Evento constante</label></div>
       <div id="qAnual"><div class="grid2"><label class="fld"><span>Mes de inicio</span><select id="simM0"></select></label><label class="fld"><span>Duración</span><select id="simNM"></select></label></div><div class="grid3" id="qMonths"></div><p class="small muted" id="qNote">Caudales de ejemplo (m³/s). Reemplázalos por los de tu estación o estudio.</p></div>
       <div id="qEvento" hidden class="grid2"><label class="fld"><span>Caudal Q (m³/s)</span><input id="qEv" inputmode="decimal" value="20"></label><label class="fld"><span>Duración (horas)</span><input id="qEvH" inputmode="decimal" value="24"></label></div>
       <label class="fld"><span>Caudal de captación (m³/s, sale por el punto de captación)</span><input id="qCapt" inputmode="decimal" value="2.5"></label>
-      <h3><span class="step">3</span>Lecho y sedimento</h3>
+      <h3><span class="step">4</span>Lecho y sedimento</h3>
       <div class="grid2">
         <label class="fld"><span>n de Manning del lecho</span><input id="nBed" inputmode="decimal" value="0.040"></label>
         <label class="fld"><span>n de la estructura (concreto)</span><input id="nStr" inputmode="decimal" value="0.015"></label>
@@ -486,7 +488,7 @@ body.wx-on .coords{display:none}
       <button class="btn" id="sRec">● Grabar video</button><button class="btn" id="sTif">Δz GeoTIFF</button><button class="btn" id="sCsv">Serie CSV</button>
       <button class="btn" id="sClose" style="margin-left:auto">✕ Volver al mapa</button>
     </div>
-    <div class="sstage"><div class="shead"><div class="sinfo" id="sInfo"></div><div class="scb" id="sCb"></div></div><div class="scv"><canvas id="simCanvas"></canvas><div id="sim3d" hidden style="width:100%;height:100%;position:relative"></div></div><div id="sCutP"><div class="scph"><b id="sCutT">Corte longitudinal a lo largo del río</b><span class="scpb"><button class="btn" id="sCutL">A lo largo del río</button><button class="btn" data-tool="cut">✂ Dibujar corte (2 clics)</button><button class="btn" id="sCutX" title="Ocultar el corte">✕</button></span></div><div id="sCutC"></div></div></div>
+    <div class="sstage"><div class="shead"><div class="sinfo" id="sInfo"></div><div class="scb" id="sCb"></div></div><div class="scv"><canvas id="simCanvas"></canvas><div id="sim3d" hidden style="width:100%;height:100%;position:relative"></div></div><div id="sCutP"><div class="scph"><b id="sCutT">Corte longitudinal a lo largo del río</b><span class="scpb"><button class="btn" id="sCutL">A lo largo del río</button><button class="btn" id="sLife" title="Años hasta que el sedimento colmata la poza del barraje">⏳ Vida útil</button><button class="btn" data-tool="cut">✂ Dibujar corte (2 clics)</button><button class="btn" id="sCutX" title="Ocultar el corte">✕</button></span></div><div id="sCutC"></div></div></div>
     <div class="scharts"><div><h4>Caudal de entrada</h4><div id="scQ"></div></div><div><h4>Volumen de sedimento en el tramo</h4><div id="scV"></div></div><div><h4>Perfil longitudinal</h4><div id="scP"></div></div></div>
   </section>
 </main>
@@ -522,22 +524,23 @@ body.wx-on .coords{display:none}
 <script src="vendor/proj4.js"></script>
 <script src="vendor/geotiff.js" defer></script>
 <script src="vendor/delaunator.min.js" defer></script>
-<script src="js/core.js?v=202612301018" defer></script>
-<script src="js/dem.js?v=202612301018" defer></script>
-<script src="js/basin.js?v=202612301018" defer></script>
-<script src="js/epm.js?v=202612301018" defer></script>
-<script src="js/capas.js?v=202612301018" defer></script>
-<script src="js/sens.js?v=202612301018" defer></script>
-<script src="js/sim.js?v=202612301018" defer></script>
-<script src="js/report.js?v=202612301018" defer></script>
-<script src="js/method.js?v=202612301018" defer></script>
-<script src="js/clima.js?v=202612301018" defer></script>
-<script src="js/pisco.js?v=202612301018" defer></script>
-<script src="js/caudal.js?v=202612301018" defer></script>
-<script src="js/windy.js?v=202612301018" defer></script>
-<script src="js/view3d.js?v=202612301018" defer></script>
-<script src="js/app.js?v=202612301018" defer></script>
-<script src="js/obras.js?v=202612301018" defer></script>
-<script src="js/simui.js?v=202612301018" defer></script>
+<script src="js/core.js?v=202612301027" defer></script>
+<script src="js/dem.js?v=202612301027" defer></script>
+<script src="js/basin.js?v=202612301027" defer></script>
+<script src="js/epm.js?v=202612301027" defer></script>
+<script src="js/capas.js?v=202612301027" defer></script>
+<script src="js/sens.js?v=202612301027" defer></script>
+<script src="js/sim.js?v=202612301027" defer></script>
+<script src="js/report.js?v=202612301027" defer></script>
+<script src="js/method.js?v=202612301027" defer></script>
+<script src="js/clima.js?v=202612301027" defer></script>
+<script src="js/pisco.js?v=202612301027" defer></script>
+<script src="js/caudal.js?v=202612301027" defer></script>
+<script src="js/windy.js?v=202612301027" defer></script>
+<script src="js/view3d.js?v=202612301027" defer></script>
+<script src="js/app.js?v=202612301027" defer></script>
+<script src="js/obras.js?v=202612301027" defer></script>
+<script src="js/bati.js?v=202612301027" defer></script>
+<script src="js/simui.js?v=202612301027" defer></script>
 </body>
 </html>
