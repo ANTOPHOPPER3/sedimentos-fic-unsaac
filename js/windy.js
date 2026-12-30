@@ -111,7 +111,7 @@
     const arr = isAcc ? accArr() : d[L.key], tt = isAcc ? 0 : ST.t;
     for (let i = 0; i < n; i++) {
       const la = view.lat[i], lo = view.lon[i], u = sample(d.U, ST.t, la, lo), v = sample(d.V, ST.t, la, lo);
-      view.val[i] = sample(arr, tt, la, lo); view.rain[i] = Math.max(0, sample(d.P, ST.t, la, lo)); view.u[i] = u; view.v[i] = v; view.sp[i] = Math.hypot(u, v);
+      view.val[i] = sample(arr, tt, la, lo); view.rain[i] = isAcc ? Math.max(0, view.val[i]) / 6 : Math.max(0, sample(d.P, ST.t, la, lo)); // en «Lluvia 24 h» las gotas marcan dónde lloverá view.u[i] = u; view.v[i] = v; view.sp[i] = Math.hypot(u, v);
     }
     // escala local: la paleta completa se reparte en el rango que hay en pantalla, así se notan las diferencias (en la sierra el viento es suave)
     let [lo, hi] = L.dom;
