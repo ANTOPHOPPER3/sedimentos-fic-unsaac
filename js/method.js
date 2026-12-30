@@ -3,6 +3,14 @@
 (function (S) {
   const M = S.Method = {};
   M.REFS = [
+    'Agua y Agro Asesores Asociados S.A.C. (2005). Confrontación de oferta y demanda de la cuenca del Apurímac al río Salado. Resumen ejecutivo. Gobierno Regional de Arequipa, Gobierno Regional de Cusco y Autoridad Nacional del Agua. https://repositorio.ana.gob.pe/handle/20.500.12543/2398',
+    'Alfieri, L., Burek, P., Dutra, E., Krzeminski, B., Muraro, D., Thielen, J., & Pappenberger, F. (2013). GloFAS – global ensemble streamflow forecasting and flood early warning. Hydrology and Earth System Sciences, 17(3), 1161–1175. https://doi.org/10.5194/hess-17-1161-2013',
+    'Aybar, C., Fernández, C., Huerta, A., Lavado, W., Vega, F., & Felipe-Obando, O. (2020). Construction of a high-resolution gridded rainfall dataset for Peru from 1981 to the present day. Hydrological Sciences Journal, 65(5), 770–785. https://doi.org/10.1080/02626667.2019.1649411',
+    'Chow, V. T. (1959). Open-channel hydraulics. McGraw-Hill.',
+    'Chow, V. T., Maidment, D. R., & Mays, L. W. (1988). Applied hydrology. McGraw-Hill.',
+    'Harrigan, S., Zsoter, E., Cloke, H., Salamon, P., & Prudhomme, C. (2023). Daily ensemble river discharge reforecasts and real-time forecasts from the operational Global Flood Awareness System. Hydrology and Earth System Sciences, 27(1), 1–19. https://doi.org/10.5194/hess-27-1-2023',
+    'Lacey, G. (1930). Stable channels in alluvium. Minutes of Proceedings of the Institution of Civil Engineers, 229, 259–292.',
+    'Morris, G. L., & Fan, J. (1998). Reservoir sedimentation handbook: Design and management of dams, reservoirs, and watersheds for sustainable use. McGraw-Hill.',
     'Allen, R. G., Pereira, L. S., Raes, D., & Smith, M. (1998). Crop evapotranspiration: Guidelines for computing crop water requirements (FAO Irrigation and Drainage Paper 56). FAO.',
     'Barnes, R., Lehman, C., & Mulla, D. (2014). Priority-flood: An optimal depression-filling and watershed-labeling algorithm for digital elevation models. Computers & Geosciences, 62, 117–127. https://doi.org/10.1016/j.cageo.2013.04.024',
     'Bates, P. D., Horritt, M. S., & Fewtrell, T. J. (2010). A simple inertial formulation of the shallow water equations for efficient two-dimensional flood inundation modelling. Journal of Hydrology, 387(1–2), 33–45. https://doi.org/10.1016/j.jhydrol.2010.03.027',
@@ -40,13 +48,15 @@
     ['Capas automáticas de Gavrilović', 'CHELSA V2.1 (WSL, Suiza) para H y t₀; ESA WorldCover 2021 vía Microsoft Planetary Computer para Xa; SoilGrids 2.0 (ISRIC) para Y.', 'https://chelsa-climate.org/'],
     ['Reanálisis ERA5', 'ERA5 del ECMWF (Copernicus Climate Change Service), servido por Open-Meteo Historical Weather API (CC BY 4.0).', 'https://open-meteo.com/en/docs/historical-weather-api'],
     ['Pronóstico del tiempo', 'Open-Meteo Forecast API: modelos ECMWF IFS, GFS (NOAA) e ICON (DWD), CC BY 4.0. Visualización inspirada en Windy.com.', 'https://open-meteo.com/'],
-    ['Clima de referencia', 'SENAMHI y el producto PISCO (precipitación y temperatura).', 'https://www.senamhi.gob.pe/'],
+    ['Lluvia de referencia', 'PISCOp v2.1 del SENAMHI (Aybar et al., 2020), servido por el IRI/LDEO Climate Data Library (Columbia University).', 'https://iridl.ldeo.columbia.edu/SOURCES/.SENAMHI/.HSR/.PISCO/'],
+    ['Caudales del río', 'GloFAS v4 (Copernicus Emergency Management Service, ECMWF), servido por la Flood API de Open-Meteo.', 'https://open-meteo.com/en/docs/flood-api'],
     ['Modelo 3D', 'three.js; imagen satelital Esri World Imagery.', 'https://threejs.org/'],
     ['Geología', 'INGEMMET, GEOCATMIN.', 'https://geocatmin.ingemmet.gob.pe/geocatmin/'],
     ['Cobertura del suelo', 'ESA WorldCover 10 m (Agencia Espacial Europea).', 'https://esa-worldcover.org/'],
     ['Unidades hidrográficas', 'Método Pfafstetter, como lo aplica la Autoridad Nacional del Agua (ANA).', 'https://www.ana.gob.pe/'],
     ['Librerías', 'Leaflet, proj4js, geotiff.js, Delaunator, JSZip, SheetJS, jsPDF.', 'https://leafletjs.com/']
   ];
+  M.REFS.sort((a, b) => a.localeCompare(b, 'es'));
   M.render = (el) => {
     if (el.dataset.done) return; el.dataset.done = 1;
     const cfg = S.st.cfg || {};
@@ -68,10 +78,14 @@
     <p>La pestaña <b>Clima</b> descarga, para cada subcuenca, la precipitación, la temperatura media, máxima y mínima, el viento a 2 m y a 10 m con su dirección, la radiación solar y la humedad relativa, mes a mes, desde <b>NASA POWER</b> (desde 1981), <b>ERA5</b> (desde 1950, por Open-Meteo) o una <b>serie de estación</b> subida en CSV (SENAMHI, PISCO). La temperatura se corrige a la altitud media de cada unidad con el gradiente configurado y los valores de la cuenca se ponderan por área. La evapotranspiración de referencia se calcula con <b>FAO-56 Penman-Monteith</b> (Allen et al., 1998). Las tendencias de las series anuales se estiman con la pendiente de <b>Sen</b> (1968) y la prueba de <b>Mann-Kendall</b> (Mann, 1945; Kendall, 1975). Los años húmedos y secos son los que se alejan más de una desviación estándar de la media. La rosa de vientos usa la serie diaria de velocidad y dirección a 10 m.</p>
     <p>El botón <b>Viento y lluvia</b> del mapa muestra el pronóstico hora por hora (un día atrás y seis adelante) con partículas de viento animadas y un campo de color de velocidad del viento, lluvia o temperatura, interpolado de una grilla de 15 × 15 puntos sobre la vista del mapa.</p>
     <p class="note">NASA POWER suele subestimar la lluvia en la sierra peruana y ERA5 suele sobrestimarla. Para una tesis, contrasta siempre con estaciones del SENAMHI o con PISCO.</p>
+    <p><b>Caudal del río.</b> Serie diaria de GloFAS v4 (modelo LISFLOOD forzado con ERA5, celdas de 0.05°; Alfieri et al., 2013; Harrigan et al., 2023) en la celda que lleva el río principal junto a la salida. Se calculan los caudales medios mensuales, la curva de duración, los máximos anuales y las crecidas con Gumbel por el método de momentos (Chow et al., 1988). Como GloFAS puede tener sesgo en la sierra, se compara con caudales de referencia (por defecto, la transposición desde La Angostura del estudio de 2005) o con aforos de campo, y se puede corregir mes a mes con el cociente de los caudales medios.</p>
+    <p><b>Lluvia PISCO.</b> Se promedian las celdas de 0.1° de PISCOp v2.1 (Aybar et al., 2020) ponderadas por su área dentro de la cuenca y de cada subcuenca, para validar la fuente de clima y obtener H.</p>
     <h3>4. Sensibilidad y correlación</h3>
     <p>Se varía un parámetro a la vez (±10, ±20, ±30 %) y se calcula el índice IS = (ΔG/G)/(ΔP/P), clasificado según Lenhart et al. (2002). Entre subcuencas se calcula la correlación por rangos de <b>Spearman</b> (1904) con su valor p aproximado.</p>
     <h3>5. Simulación 2D básica</h3>
     <p>El flujo se resuelve con la <b>aproximación inercial local</b> de las ecuaciones de aguas someras (Bates et al., 2010; de Almeida et al., 2012) sobre la grilla del terreno, con fricción de Manning. El arrastre de fondo usa <b>Meyer-Peter y Müller</b> (1948), q_b = α·√((s−1)·g·d³)·(θ − θc)^1.5, y el cambio del lecho la <b>ecuación de Exner</b> con porosidad. Para recorrer un año en minutos se usa un factor de aceleración morfológica (MORFAC; Roelvink, 2006), con un límite de cambio del lecho por paso para mantener la estabilidad. Las estructuras se marcan como fondo fijo (no erosionable).</p>
+    <p><b>Batimetría.</b> El DEM satelital ve la superficie del agua. La opción automática traza el talweg y excava una sección parabólica con ancho de régimen B = 4.75·√Q (Lacey, 1930) y profundidad de Manning para el caudal de cauce lleno (Chow, 1959); por defecto Q es el Q2 de GloFAS. También se puede subir una batimetría medida (puntos, GeoTIFF o ASCII Grid), que se interpola sobre las celdas del tramo.</p>
+    <p><b>Vida útil del barraje.</b> El arrastre de fondo que llega (la fracción de G indicada) queda atrapado aguas arriba como una cuña cuya superficie tiene la mitad de la pendiente original del río (Morris y Fan, 1998). Años de vida = volumen de la cuña llena hasta la cresta / aporte anual. Si la cuña es más larga que el tramo modelado, se usa la estimación prismática V = ½·H·L·B con L = H/(S − S/2).</p>
     <p class="note">La simulación es didáctica: no tiene turbulencia, transporte en suspensión ni flujo vertical, y con un MORFAC alto los resultados son solo orientativos. Para un diseño, usa un modelo calibrado como BASEMENT o HEC-RAS.</p>
     <h3>Referencias</h3>
     <ol class="small" style="padding-left:18px">${M.REFS.map(r => `<li style="margin:4px 0">${S.esc(r)}</li>`).join('')}</ol>

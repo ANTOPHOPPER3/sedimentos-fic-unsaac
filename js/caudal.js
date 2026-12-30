@@ -132,11 +132,14 @@
         const xn = fx(idx[0]); s += `<line x1="${xn}" x2="${xn}" y1="${m.t}" y2="${H - m.b}" stroke="#8f2236" stroke-dasharray="4 3"/><text x="${xn + 4}" y="${m.t + 12}" fill="#8f2236" font-size="10.5" font-weight="700" ${FT}>hoy · pronóstico →</text>`;
       }
     }
+    // aforos de campo sobre el hidrograma
+    const af = (S.Campo && S.Campo.data.aforos || []).filter(a => { const t = Date.parse(a.fecha); return t >= t0 && t <= tEnd && isFinite(a.q); });
+    af.forEach(a => { const x = X(Date.parse(a.fecha)), y = Y(Math.min(a.q, ymax)); s += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" fill="#8f2236" stroke="#fff" stroke-width="1.6"><title>Aforo ${a.fecha}: ${S.fmt(a.q, 3)} m³/s</title></circle>`; });
     if (o.lines) o.lines.forEach(([v, col, lab]) => { if (!isFinite(v) || v > ymax) return; s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${col}" stroke-width="1.4" stroke-dasharray="6 4"/><text x="${W - m.r - 4}" y="${Y(v) - 4}" text-anchor="end" fill="${col}" font-size="10.5" font-weight="700" ${FT}>${lab}</text>`; });
     const ya = new Date(t0).getUTCFullYear(), yb = new Date(tEnd).getUTCFullYear(), span = yb - ya, step = [1, 2, 5, 10].find(k => (W - m.l - m.r) / (span / k) >= 38) || 10;
     if (span >= 2) for (let y = ya + 1; y <= yb; y++) { if (y % step) continue; const x = X(Date.UTC(y, 0, 1)); s += `<line x1="${x}" x2="${x}" y1="${H - m.b}" y2="${H - m.b + 4}" stroke="#b9a9ac"/>` + tx(x, H - m.b + 16, y, 'text-anchor="middle"'); }
     else { for (let t = t0; t <= tEnd; t += 86400e3) { const d = new Date(t); if (d.getUTCDate() !== 1) continue; const x = X(t); s += tx(x, H - m.b + 16, MES[d.getUTCMonth()] + (d.getUTCMonth() === 0 ? ' ' + d.getUTCFullYear() : ''), 'text-anchor="middle"'); } }
-    el.innerHTML = s + '</svg>' + leg([['linear-gradient(#1f6fb4,#7cc3ec)', 'Registro diario (reanálisis GloFAS)'], ...(fcOk ? [['#c2462a', 'Pronóstico (media del conjunto)', 'height:3px;vertical-align:3px'], ['#e8862a66', 'Rango p25–p75'], ['#f2a13a38', 'Rango mín–máx del conjunto']] : []), ...(o.lines || []).filter(l => isFinite(l[0]) && l[0] <= ymax).map(([v, col, lab]) => [col, lab, 'height:2px;vertical-align:4px'])]);
+    el.innerHTML = s + '</svg>' + leg([['linear-gradient(#1f6fb4,#7cc3ec)', 'Registro diario (reanálisis GloFAS)'], ...(fcOk ? [['#c2462a', 'Pronóstico (media del conjunto)', 'height:3px;vertical-align:3px'], ['#e8862a66', 'Rango p25–p75'], ['#f2a13a38', 'Rango mín–máx del conjunto']] : []), ...(o.lines || []).filter(l => isFinite(l[0]) && l[0] <= ymax).map(([v, col, lab]) => [col, lab, 'height:2px;vertical-align:4px']), ...(af.length ? [['#8f2236', 'Aforos de campo', 'border-radius:50%']] : [])]);
   };
   // caudales medios mensuales: barras GloFAS (± σ entre años), referencia del estudio y GloFAS corregido
   Q.monthChart = (el, c) => {

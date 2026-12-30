@@ -627,6 +627,7 @@
     if (!window.L || !window.proj4) S.toast('No se cargaron las librerías del mapa. Revisa tu conexión a internet.', 'err', 12000);
   }
   S.app = { relabel, renderCuenca, renderEPM, calcEPM, map: () => map, lyr };
+  setTimeout(() => { try { S.Campo && S.Campo.init(); } catch (e) { console.error(e); } }, 0);
   if (document.readyState === 'complete') start(); else document.addEventListener('DOMContentLoaded', start);
 })(window.SED);
 // el título se achica lo justo para verse completo (sin "…") en cualquier ancho de pantalla

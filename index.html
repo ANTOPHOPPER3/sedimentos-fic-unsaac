@@ -52,6 +52,7 @@ code{overflow-wrap:anywhere;background:#f5eeef;padding:1px 4px;border-radius:4px
 .search input:focus{background:#fff;color:var(--ink)}
 .search input:focus::placeholder{color:#8aa}
 .search button{position:absolute;right:4px;top:4px;height:32px;width:36px;border-radius:16px;border:0;background:linear-gradient(135deg,#f6cf72,#d9a23a 55%,#b47b1c);color:#3a1d06;cursor:pointer;font-weight:700}
+.cmpi span{display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;color:#fff;font:700 12px Inter,sans-serif;border:2px solid #fff;box-shadow:0 2px 6px #0006}.cpgal{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-top:10px}.cpgal figure{margin:0}.cpgal img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;cursor:pointer;box-shadow:0 2px 6px #0003}.cpgal figcaption{font-size:11px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sres{position:absolute;top:46px;left:0;right:0;z-index:3000;background:#fff;color:var(--ink);border-radius:12px;box-shadow:0 10px 30px #0004;max-height:60vh;overflow:auto;display:none}
 .sres.on{display:block}
 .sres div{padding:9px 14px;border-bottom:1px solid var(--line);cursor:pointer}
@@ -231,6 +232,7 @@ details summary{cursor:pointer;font-weight:600;color:var(--deep)}
       <div class="row"><button class="btn primary" id="dlKMZ">KMZ (Google Earth)</button><button class="btn" id="dlGeo">GeoJSON (QGIS)</button><button class="btn" id="dlCSV">Parámetros CSV</button></div>
       <p class="small muted" id="demCredit"></p>
     </div>
+    <div id="campoBox" style="margin-top:18px"></div>
   </section>
 
   <!-- CLIMA -->
@@ -524,23 +526,24 @@ body.wx-on .coords{display:none}
 <script src="vendor/proj4.js"></script>
 <script src="vendor/geotiff.js" defer></script>
 <script src="vendor/delaunator.min.js" defer></script>
-<script src="js/core.js?v=202612301027" defer></script>
-<script src="js/dem.js?v=202612301027" defer></script>
-<script src="js/basin.js?v=202612301027" defer></script>
-<script src="js/epm.js?v=202612301027" defer></script>
-<script src="js/capas.js?v=202612301027" defer></script>
-<script src="js/sens.js?v=202612301027" defer></script>
-<script src="js/sim.js?v=202612301027" defer></script>
-<script src="js/report.js?v=202612301027" defer></script>
-<script src="js/method.js?v=202612301027" defer></script>
-<script src="js/clima.js?v=202612301027" defer></script>
-<script src="js/pisco.js?v=202612301027" defer></script>
-<script src="js/caudal.js?v=202612301027" defer></script>
-<script src="js/windy.js?v=202612301027" defer></script>
-<script src="js/view3d.js?v=202612301027" defer></script>
-<script src="js/app.js?v=202612301027" defer></script>
-<script src="js/obras.js?v=202612301027" defer></script>
-<script src="js/bati.js?v=202612301027" defer></script>
-<script src="js/simui.js?v=202612301027" defer></script>
+<script src="js/core.js?v=202612301032" defer></script>
+<script src="js/dem.js?v=202612301032" defer></script>
+<script src="js/basin.js?v=202612301032" defer></script>
+<script src="js/epm.js?v=202612301032" defer></script>
+<script src="js/capas.js?v=202612301032" defer></script>
+<script src="js/sens.js?v=202612301032" defer></script>
+<script src="js/sim.js?v=202612301032" defer></script>
+<script src="js/report.js?v=202612301032" defer></script>
+<script src="js/method.js?v=202612301032" defer></script>
+<script src="js/clima.js?v=202612301032" defer></script>
+<script src="js/pisco.js?v=202612301032" defer></script>
+<script src="js/campo.js?v=202612301032" defer></script>
+<script src="js/caudal.js?v=202612301032" defer></script>
+<script src="js/windy.js?v=202612301032" defer></script>
+<script src="js/view3d.js?v=202612301032" defer></script>
+<script src="js/app.js?v=202612301032" defer></script>
+<script src="js/obras.js?v=202612301032" defer></script>
+<script src="js/bati.js?v=202612301032" defer></script>
+<script src="js/simui.js?v=202612301032" defer></script>
 </body>
 </html>

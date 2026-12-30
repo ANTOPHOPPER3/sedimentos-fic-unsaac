@@ -32,7 +32,12 @@
     return [...out.values()];
   }
 
+  // caché por celda en este navegador: la primera descarga tarda (el servidor arma cada serie), las siguientes son instantáneas
+  const CK = c => 'sed_pisco_' + c.lon + '_' + c.lat;
+  function cacheGet(c) { try { const v = JSON.parse(localStorage.getItem(CK(c)) || 'null'); if (v && Date.now() - v.t < 20 * 86400e3) return v.rec.map(([y, m, p]) => ({ y, m, p: p == null ? NaN : p })); } catch (e) { } return null; }
+  function cachePut(c, rec) { try { localStorage.setItem(CK(c), JSON.stringify({ t: Date.now(), rec: rec.map(r => [r.y, r.m, isFinite(r.p) ? +r.p.toFixed(2) : null]) })); } catch (e) { } }
   async function fetchCell(c) {
+    const hit = cacheGet(c); if (hit) { c.cached = true; return hit; }
     const url = `${BASE}X/${c.lon}/VALUE/Y/${c.lat}/VALUE/T+exch+table-+text+text+-table+.tsv`;
     for (let k = 0; k < 3; k++) {
       try {
@@ -40,16 +45,22 @@
         const t = await r.text(), rec = [];
         t.split('\n').forEach(line => { const m = line.trim().match(/^([A-Z][a-z]{2})\s+(\d{4})\s+([-\d.eE+]+)/); if (m) { const v = +m[3]; rec.push({ y: +m[2], m: MON[m[1]], p: v > -1e30 && isFinite(v) ? v : NaN }); } });
         if (!rec.length) throw new Error('sin datos en la celda');
-        return rec;
+        cachePut(c, rec); return rec;
       } catch (e) { if (k === 2) throw e; await S.sleep(1500 * (k + 1)); }
     }
   }
 
+  const prog = (t, f) => { const e = $('psProg'); if (e) { e.hidden = !t; e.innerHTML = t ? `<div class="small">${t}</div><div style="height:6px;border-radius:3px;background:#f0e4e6;overflow:hidden;margin-top:4px"><div style="height:100%;width:${Math.round((f || 0) * 100)}%;background:linear-gradient(90deg,#8f2236,#d9a23a);transition:width .4s"></div></div>` : ''; } const b = $('psGet'); if (b) b.disabled = !!t; };
+  P.running = false;
   P.run = async (st) => {
-    const cells = cellsOf(st); if (!cells.length) return;
-    S.busy(`Descargando PISCO (SENAMHI): ${cells.length} celdas de 0.1°…`, 0.05);
+    if (P.running) return; P.running = true;
+    let cells = cellsOf(st); if (!cells.length) return;
+    // las celdas que tocan apenas el borde (< 1 % del área) no cambian el promedio y alargan la descarga
+    const tot = cells.reduce((a, c) => a + c.n, 0); if (cells.length > 4) cells = cells.filter(c => c.n / tot >= 0.01);
+    const t0 = Date.now(), pend = cells.filter(c => !cacheGet(c)).length;
+    prog(`Descargando PISCO (SENAMHI): ${cells.length} celdas de 0.1°${pend ? ` — el servidor del IRI arma cada serie de 1981 a hoy; la primera vez puede tardar unos ${Math.max(1, Math.round(pend / 6 * 1.5))} min` : ''}…`, 0.05);
     try {
-      let done = 0; const queue = cells.slice(), workers = Array.from({ length: Math.min(6, cells.length) }, async () => { while (queue.length) { const c = queue.shift(); c.rec = await fetchCell(c); done++; S.busy(`Descargando PISCO (SENAMHI): ${done} de ${cells.length} celdas…`, 0.05 + 0.85 * done / cells.length); } });
+      let done = 0; const queue = cells.slice(), workers = Array.from({ length: Math.min(6, cells.length) }, async () => { while (queue.length) { const c = queue.shift(); c.rec = await fetchCell(c); done++; const el = (Date.now() - t0) / 1000, eta = done < cells.length ? Math.round(el / done * (cells.length - done)) : 0; prog(`Descargando PISCO (SENAMHI): ${done} de ${cells.length} celdas${eta > 5 ? ` · faltan ≈ ${eta > 90 ? Math.round(eta / 60) + ' min' : eta + ' s'}` : ''}…`, 0.05 + 0.85 * done / cells.length); } });
       await Promise.all(workers);
       // serie mensual ponderada de la cuenca y de cada subcuenca
       const months = new Map(); // "y-m" -> {y, m, s, w, su[], wu[]}
@@ -62,17 +73,17 @@
       const monthly = MES.map((_, m) => mean(ser.filter(o => o.m === m && byY[o.y].length === 12).map(o => o.s / o.w)));
       const unitsH = Array.from({ length: nU }, (_, u) => { const v = years.map(y => byY[y].reduce((s, o) => s + (o.wu[u] ? o.su[u] / o.wu[u] : NaN), 0)); return mean(v); });
       st.pisco = { cells: cells.map(c => ({ lat: c.lat, lon: c.lon, n: c.n, P: mean(years.map(y => c.rec.filter(r => r.y === y).reduce((s, r) => s + r.p, 0))) })), annual, monthly, years, y0: years[0], y1: years[years.length - 1], unitsH, fecha: S.today(), basin: !!st.mask, last: ser.length ? `${MES[ser[ser.length - 1].m]} ${ser[ser.length - 1].y}` : '' };
-      S.busy(null); P.render(st);
+      prog(null); P.running = false; P.render(st);
       S.toast(`PISCO: ${cells.length} celdas, ${years.length} años completos (${st.pisco.y0}–${st.pisco.y1}).`, 'ok');
-    } catch (e) { S.busy(null); console.error(e); S.toast('No se pudo descargar PISCO: ' + e.message + '. El servidor del IRI a veces está lento: intenta de nuevo.', 'err', 9000); }
+    } catch (e) { prog(null); P.running = false; console.error(e); S.toast('No se pudo descargar PISCO: ' + e.message + '. El servidor del IRI a veces está lento: intenta de nuevo.', 'err', 9000); }
   };
 
   P.render = (st) => {
     const box = $('piscoPane'); if (!box) return;
     const p = st.pisco, c = st.clima, ok = p && p.basin === !!st.mask;
     let h = `<h3><span class="step">⚖</span>Contraste de la lluvia con PISCO (SENAMHI)</h3>
-      <p class="small muted">PISCOp v2.1 es la grilla oficial de precipitación del Perú (0.1°, ≈ 10 km), construida con los pluviómetros del SENAMHI, radar y satélite (Aybar et al., 2020). Sirve para validar la lluvia de NASA POWER o ERA5 y para obtener H en Gavrilović. ${st.mask ? 'Se promedian las celdas que tocan la cuenca, ponderadas por su área dentro de ella.' : 'Sin cuenca: se usa la celda del centro del mapa.'}</p>
-      <button class="btn ${ok ? '' : 'primary'}" id="psGet" style="width:100%">${ok ? 'Volver a descargar PISCO' : 'Descargar lluvia PISCO de la cuenca'}</button>`;
+      <p class="small muted">PISCOp v2.1 es la grilla oficial de precipitación del Perú (0.1°, ≈ 10 km), construida con los pluviómetros del SENAMHI, radar y satélite (Aybar et al., 2020). Sirve para validar la lluvia de NASA POWER o ERA5 y para obtener H en Gavrilović. ${st.mask ? 'Se promedian las celdas que tocan la cuenca, ponderadas por su área dentro de ella.' : 'Sin cuenca: se usa la celda del centro del mapa.'} La primera descarga puede tardar algunos minutos (el servidor arma cada serie); luego queda guardada en este navegador.</p>
+      <button class="btn ${ok ? '' : 'primary'}" id="psGet" style="width:100%">${ok ? 'Volver a descargar PISCO' : 'Descargar lluvia PISCO de la cuenca'}</button><div id="psProg" hidden style="margin-top:8px"></div>`;
     if (ok) {
       const mP = mean(p.annual.map(a => a.P));
       let cmp = '';
@@ -93,6 +104,7 @@
     }
     box.innerHTML = h;
     $('psGet').onclick = () => P.run(st);
+    if (P.running) prog('Descargando PISCO (SENAMHI)…', 0.1);
     if (!ok) return;
     S.Clima.annualBars($('psAnn'), p.annual, 'P', { ylab: 'P anual (mm)', unit: 'mm', zero: true, colors: ['#e07b24', '#5c8fc4', '#5a2a9a'], lab: ['Año seco (< media − σ)', 'Normal', 'Año húmedo (> media + σ)'] });
     if ($('psCmp')) {

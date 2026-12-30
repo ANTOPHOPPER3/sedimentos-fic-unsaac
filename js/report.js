@@ -96,6 +96,16 @@
         ['Puntos de datos'], ['Punto', 'Unidad', 'Lat', 'Lon', 'Altitud (m)', 'P anual (mm)', 'T anual (°C)'], ...c.pts.map((p, i) => [i + 1, p.unit >= 0 ? st.units[p.unit].name : 'Cuenca', p.lat, p.lon, p.elev, p.P, p.T])],
         [34, 14, 14, 12, 10, 12, 10, 14, 14, 14, 10, 12]);
     }
+    if (st.caudal && st.caudal.days) {
+      const c = st.caudal, v = S.Caudal.view(c), mon = S.Caudal.monthly(c), M = S.Caudal.MES;
+      add('Caudal GloFAS', [['Fuente', 'GloFAS v4 (Copernicus/ECMWF) vía Open-Meteo Flood API'], ['Celda', c.chosen.lat + ', ' + c.chosen.lon], ['Período', c.y0 + '–' + c.y1], ['Consulta', c.fecha], ['Corrección', c.corr ? 'Sí, con ' + c.ref.name : 'No'], [],
+        ['Mes', 'Q GloFAS (m³/s)', 'σ entre años', 'Q referencia', 'Factor', 'Q usado'], ...M.map((m, i) => [m, c.mon[i], c.monSd[i], c.ref.q[i], isFinite(c.ref.q[i]) && c.mon[i] > 0 ? c.ref.q[i] / c.mon[i] : '', mon[i]]), [],
+        ['Q medio', v.qMean], ['Q95', v.Q95], ['Q90', v.Q90], ['Q50', v.Q50], ['Q10', v.Q10], ['Máximo diario', v.rec.q, v.rec.t], [],
+        ['T (años)', 'Q Gumbel (m³/s)'], ...v.gumbel.map(g => [g.T, g.q]), [], ['Año', 'Q medio', 'Q máx. diario', 'Fecha', 'Q mín.'], ...v.annual.map(a => [a.y, a.mean, a.max, a.maxT, a.min])], [22, 16, 14, 14, 10, 12]);
+      add('Caudal diario', [['Fecha', 'Q GloFAS (m³/s)', ...(c.corr ? ['Q corregido'] : [])], ...c.days.map((d, k) => [d.t, d.q, ...(c.corr ? [v.days[k] ? v.days[k].q : ''] : [])])], [12, 14, 14]);
+    }
+    if (st.pisco) { const p = st.pisco; add('Lluvia PISCO', [['Fuente', 'PISCOp v2.1 (Aybar et al., 2020), IRI Climate Data Library'], ['Celdas', p.cells.length], ['Consulta', p.fecha], [], ['Año', 'P (mm)'], ...p.annual.map(a => [a.y, a.P]), [], ['Mes', 'P (mm)'], ...S.Caudal.MES.map((m, i) => [m, p.monthly[i]]), [], ...(st.units && p.unitsH.length ? [['Unidad', 'H PISCO (mm/año)'], ...st.units.map((u, k) => [u.name, p.unitsH[k]])] : [])], [14, 14]); }
+    if (S.Campo && (S.Campo.data.pts.length || S.Campo.data.aforos.length || S.Campo.data.fotos.length)) { const D = S.Campo.data, cmp = S.Campo.compare(); add('Datos de campo', [['PUNTOS'], ['Nombre', 'Latitud', 'Longitud', 'Cota (m)', 'Nota'], ...D.pts.map(p => [p.name, p.lat, p.lon, p.z, p.note]), [], ['FOTOS'], ['Archivo', 'Latitud', 'Longitud', 'Fecha'], ...D.fotos.map(f => [f.name, f.lat, f.lon, f.date]), [], ['AFOROS'], ['Fecha', 'Q medido (m³/s)', 'Método', 'Lugar', 'Q GloFAS ese día'], ...(cmp || D.aforos).map(a => [a.fecha, a.q, a.metodo, a.lugar, a.g ?? ''])], [18, 12, 12, 12, 30]); }
     if (st.dist) add('Celda por celda', [['Unidad', 'W (m³/año)', 'Ru', 'G (m³/año)', 'G/km²', 'Área sin datos (km²)'], ...st.units.map((u, k) => [u.name, st.dist.res[k].W, st.dist.res[k].Ru, st.dist.res[k].G, st.dist.res[k].Gk, st.dist.res[k].missing]), [], ['Capas usadas', st.dist.used.join(', ') || 'solo pendiente por celda']], [16, 14, 8, 14, 12, 16]);
     if (st.sens) {
       const s = st.sens;
@@ -161,6 +171,12 @@
         const a4 = await svgToPng($('clRose'), 800); if (a4) image(a4, CW * 0.55);
         table(['Año', 'P mm', 'T °C', 'Tmáx', 'Tmín', 'V2 m/s', 'V10 m/s', 'HR %', 'ET₀ mm'], c.annual.map(a => [a.y, fi(a.P), f(a.T, 1), f(a.Tx, 1), f(a.Tn, 1), f(a.V2), f(a.V10), f(a.RH, 0), fi(a.ET0)]), { fs: 7.5 });
       }
+      if (st.caudal && st.caudal.days) {
+        const c = st.caudal, v = S.Caudal.view(c); h2('Caudal del río (GloFAS)');
+        para(`Serie diaria de GloFAS v4 en la celda ${c.chosen.lat.toFixed(3)}, ${c.chosen.lon.toFixed(3)}, ${c.y0}–${c.y1}${c.corr ? ', corregida con ' + c.ref.name : ''}. Q medio ${f(v.qMean)} m³/s; Q95 ${f(v.Q95)} m³/s; Q50 ${f(v.Q50)} m³/s; Q100 (Gumbel) ${f(v.gumbel.find(g => g.T === 100).q, 1)} m³/s.`);
+        for (const id of ['qHyd', 'qMon', 'qFdc', 'qMax']) { const im = $(id) && await svgToPng($(id), 1100); if (im) image(im, CW * 0.9); }
+      }
+      if (st.pisco) { const p = st.pisco; h2('Lluvia PISCO (SENAMHI)'); para(`PISCOp v2.1 (Aybar et al., 2020), ${p.cells.length} celdas ponderadas por área, ${p.y0}–${p.y1}: precipitación media anual ${fi(p.annual.reduce((a, b) => a + b.P, 0) / p.annual.length)} mm.`); for (const id of ['psAnn', 'psCmp']) { const im = $(id) && await svgToPng($(id), 1100); if (im) image(im, CW * 0.9); } }
       h2('3. Método de Gavrilović');
       para('T = √(t₀/10 + 0.1);  Z = Y·Xa·(φ + √Isr);  W = T·H·π·√Z³·F;  Ru = √(O·D)/[0.25·(Lv + 10)];  G = W·Ru  (Gavrilović, 1988).');
       table(['Unidad', 't₀ °C', 'H mm', 'Y', 'Xa', 'φ'], st.units.map(u => [u.name, f(u.inp.t0, 1), fi(u.inp.H), f(u.inp.Y, 3), f(u.inp.Xa, 3), f(u.inp.phi, 3)]));
