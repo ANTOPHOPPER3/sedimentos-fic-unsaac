@@ -175,6 +175,42 @@
       name: `SRTM (AWS Terrain Tiles) z${z}`, source: 'srtm' };
   };
 
+  /* ---------- DEM automático preferente: Copernicus GLO-30 (OpenTopography, COG) ----------
+     El DEM global de 1″ más exacto en las comparaciones con LiDAR e ICESat-2 (Guth y Geoffroy, 2021; Bielski et al., 2024).
+     Se lee sólo la ventana necesaria de cada mosaico de 1°×1° y se remuestrea (bilineal) a una grilla Mercator de ≈30 m. */
+  G.COP_URL = (la, lo) => { const ns = la < 0 ? 'S' : 'N', ew = lo < 0 ? 'W' : 'E'; return `https://opentopography.s3.sdsc.edu/raster/COP30/COP30_hh/Copernicus_DSM_10_${ns}${String(Math.abs(la)).padStart(2, '0')}_00_${ew}${String(Math.abs(lo)).padStart(3, '0')}_00_DEM.tif`; };
+  const copTif = new Map();
+  const copOpen = url => { if (!copTif.has(url)) { const p = GeoTIFF.fromUrl(url, { allowFullFile: false }).then(t => t.getImage().then(im => ({ t, im }))); copTif.set(url, p); p.catch(() => copTif.delete(url)); } return copTif.get(url); };
+  G.fromCop30 = async (z, tx0, ty0, tx1, ty1, onProg, maxCells = 7.5e6) => {
+    if (!window.GeoTIFF) await S.need('geotiff.js');
+    const rz = G.tileRes(z), mx0 = -Math.PI * R + tx0 * 256 * rz, mx1 = -Math.PI * R + (tx1 + 1) * 256 * rz, my1 = Math.PI * R - ty0 * 256 * rz, my0 = Math.PI * R - (ty1 + 1) * 256 * rz;
+    const [la0, lo0] = S.merc.toLL(mx0, my0), [la1, lo1] = S.merc.toLL(mx1, my1), cl = Math.cos((la0 + la1) / 2 * Math.PI / 180);
+    let res = 30 / cl; const cells = ((mx1 - mx0) / res) * ((my1 - my0) / res); if (cells > maxCells) res *= Math.sqrt(cells / maxCells);
+    const nx = Math.round((mx1 - mx0) / res), ny = Math.round((my1 - my0) / res); res = (mx1 - mx0) / nx;
+    const jobs = []; for (let la = Math.floor(la0); la < la1; la++) for (let lo = Math.floor(lo0); lo < lo1; lo++) jobs.push([la, lo]);
+    let done = 0; const pieces = [];
+    await Promise.all(jobs.map(async ([la, lo]) => {
+      let o; try { o = await copOpen(G.COP_URL(la, lo)); } catch (e) { onProg && onProg(++done / jobs.length); return; } // sin mosaico (mar) o sin conexión
+      const im = o.im, [bx0, by0, bx1, by1] = im.getBoundingBox(), W = im.getWidth(), H = im.getHeight(), rx = (bx1 - bx0) / W, ry = (by1 - by0) / H;
+      const c0 = S.clamp(Math.floor((Math.max(lo0, la === la ? lo0 : lo0) - bx0) / rx) - 2, 0, W), c1 = S.clamp(Math.ceil((lo1 - bx0) / rx) + 2, 0, W), q0 = S.clamp(Math.floor((by1 - la1) / ry) - 2, 0, H), q1 = S.clamp(Math.ceil((by1 - la0) / ry) + 2, 0, H);
+      if (c1 > c0 && q1 > q0) { const d = await im.readRasters({ window: [c0, q0, c1, q1], samples: [0], interleave: true }); pieces.push({ d, w: c1 - c0, h: q1 - q0, ox: bx0 + c0 * rx, oy: by1 - q0 * ry, rx, ry }); }
+      onProg && onProg(++done / jobs.length);
+    }));
+    if (!pieces.length) throw new Error('Copernicus GLO-30 no disponible para esta zona');
+    const zz = new Float32Array(nx * ny).fill(NaN);
+    for (let r = 0; r < ny; r++) {
+      const lat = S.merc.toLL(0, my1 - (r + 0.5) * res)[0];
+      for (let c = 0; c < nx; c++) {
+        const lon = (mx0 + (c + 0.5) * res) / R * 180 / Math.PI;
+        for (const p of pieces) { const sc = (lon - p.ox) / p.rx - 0.5, sr = (p.oy - lat) / p.ry - 0.5; if (sc < 0 || sr < 0 || sc > p.w - 1 || sr > p.h - 1) continue; const v = bilinear(p.d, p.w, p.h, sc, sr); if (v === v && v > -1000) { zz[r * nx + c] = v; break; } }
+      }
+    }
+    let nn = 0; for (let i = 0; i < zz.length; i++) if (zz[i] !== zz[i]) nn++;
+    if (nn > zz.length * 0.02) throw new Error('Copernicus GLO-30 incompleto en esta zona');
+    G.despike(zz, nx, ny, 60);
+    return { kind: 'merc', nx, ny, res, x0: mx0, y0: my1, z: zz, name: `Copernicus GLO-30 (≈${Math.round(res * cl)} m)`, source: 'cop30' };
+  };
+
   /* ---------- remuestreo ---------- */
   // promedio por bloques (para DEM muy grandes)
   G.coarsen = (g, f) => {

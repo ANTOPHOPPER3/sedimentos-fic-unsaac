@@ -65,7 +65,7 @@
   };
   A.worldcover = async (st) => {
     const bb = bbox(st), tok = (await (await fetch('https://planetarycomputer.microsoft.com/api/sas/v1/token/esa-worldcover')).json()).token;
-    const area = (bb[2] - bb[0]) * (bb[3] - bb[1]); const res = Math.max(8.983e-5, Math.sqrt(area / 4e6)); // ≤ 4 millones de celdas
+    const area = (bb[2] - bb[0]) * (bb[3] - bb[1]); const res = Math.max(8.983e-5, Math.sqrt(area / 16e6)); // ≤ 16 millones de celdas (≈ 18 m en una cuenca de 2 000 km²)
     const tiles = []; for (let la = Math.floor(bb[1] / 3) * 3; la < bb[3]; la += 3) for (let lo = Math.floor(bb[0] / 3) * 3; lo < bb[2]; lo += 3) {
       const name = (la < 0 ? 'S' : 'N') + String(Math.abs(la)).padStart(2, '0') + (lo < 0 ? 'W' : 'E') + String(Math.abs(lo)).padStart(3, '0');
       tiles.push(`https://ai4edataeuwest.blob.core.windows.net/esa-worldcover/v200/2021/map/ESA_WorldCover_10m_2021_v200_${name}_Map.tif?${tok}`); }

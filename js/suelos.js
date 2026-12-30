@@ -69,7 +69,7 @@
   const jsonp1 = (u) => new Promise((res, rej) => { const cb = 'gcb' + Math.random().toString(36).slice(2); const s = document.createElement('script'); const t = setTimeout(() => { delete window[cb]; s.remove(); rej(new Error('el servidor del INGEMMET no respondió')); }, 60000); window[cb] = d => { clearTimeout(t); res(d); delete window[cb]; s.remove(); }; s.src = u + (u.includes('?') ? '&' : '?') + 'callback=' + cb; s.onerror = () => { clearTimeout(t); rej(new Error('no se pudo conectar con el INGEMMET')); }; document.head.appendChild(s); });
   // el servidor del INGEMMET a veces corta conexiones: se reintenta con espera creciente
   const jsonp = async (u) => { let err; for (let k = 0; k < 4; k++) { try { return await jsonp1(u + (u.includes('?') ? '&' : '?') + '_=' + Date.now()); } catch (e) { err = e; await S.sleep(2500 * (k + 1)); } } throw err; };
-  const GKEY = bb => 'sed_geo100k_' + bb.map(x => x.toFixed(3)).join('_');
+  const GKEY = bb => 'sed_geo100k2_' + bb.map(x => x.toFixed(3)).join('_');
   // polígonos de geología que tocan la cuenca (en piezas si hay más de 1000) y rasterizados a una grilla geográfica
   async function geology(st, bb, prog) {
     let cached = null; try { cached = JSON.parse(localStorage.getItem(GKEY(bb)) || 'null'); } catch (e) { }
@@ -79,7 +79,7 @@
     const info = await jsonp(`${GEO_SRV}/6?f=json`), rnd = info.drawingInfo && info.drawingInfo.renderer; field = rnd && rnd.field1;
     if (rnd && rnd.uniqueValueInfos) rnd.uniqueValueInfos.forEach(u => { const c = u.symbol && u.symbol.color; if (c) colOf[String(u.value)] = `rgb(${c[0]},${c[1]},${c[2]})`; });
     const get = async (b, depth) => {
-      const q = await jsonp(`${GEO_SRV}/6/query?geometry=${b.map(x => x.toFixed(5)).join(',')}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=OBJECTID,UNIDAD,DESCRIP,NAME,CODI${field ? ',' + field : ''}&returnGeometry=true&outSR=4326&maxAllowableOffset=0.0008&f=json`);
+      const q = await jsonp(`${GEO_SRV}/6/query?geometry=${b.map(x => x.toFixed(5)).join(',')}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=OBJECTID,UNIDAD,DESCRIP,NAME,CODI${field ? ',' + field : ''}&returnGeometry=true&outSR=4326&maxAllowableOffset=0.0001&f=json`);
       if (q.error) throw new Error(q.error.message || 'consulta rechazada');
       if (q.exceededTransferLimit && depth < 4) { const mx = (b[0] + b[2]) / 2, my = (b[1] + b[3]) / 2; for (const p of [[b[0], b[1], mx, my], [mx, b[1], b[2], my], [b[0], my, mx, b[3]], [mx, my, b[2], b[3]]]) await get(p, depth + 1); return; }
       (q.features || []).forEach(f => feats.push(f)); prog && prog();
@@ -93,7 +93,7 @@
     const classes = [], idx = new Map();
     uniq.forEach(f => { const a = f.attributes, key = (a.UNIDAD || a.DESCRIP || '—').trim(); if (!idx.has(key)) { idx.set(key, classes.length); classes.push({ name: key, code: (a.NAME || '').trim(), desc: (a.DESCRIP || '').trim(), color: (field && colOf[String(a[field])]) || PAL[classes.length % PAL.length] }); } f._k = idx.get(key); });
     // rasterización: cada clase con un color único en un lienzo geográfico
-    const res = Math.max((bb[2] - bb[0]) / 1400, (bb[3] - bb[1]) / 1400), w = Math.ceil((bb[2] - bb[0]) / res), h = Math.ceil((bb[3] - bb[1]) / res);
+    const res = Math.max((bb[2] - bb[0]) / 3000, (bb[3] - bb[1]) / 3000), w = Math.ceil((bb[2] - bb[0]) / res), h = Math.ceil((bb[3] - bb[1]) / res);
     // relleno por barrido (par-impar), exacto y sin mezclas de color en los bordes
     const data = new Float32Array(w * h).fill(NaN);
     uniq.sort((a, b) => (b.attributes['SHAPE.AREA'] || 0) - (a.attributes['SHAPE.AREA'] || 0)).forEach(f => {
@@ -157,7 +157,7 @@
     const clsIdx = L.byId ? new Map(L.classes.map((c, i) => [c.id, i])) : null;
     const val = (r, c) => { const i = r * nx + c; if (slope) { const p = slope[i] * 100; if (!(p === p)) return NaN; return SLOPE.findIndex(s => p >= s[0] && p < s[1]); } let v = f(r, c); if (!(v === v)) return NaN; if (clsIdx) { const j = clsIdx.get(Math.round(v)); return j == null ? NaN : j; } return v; };
     // estadísticas (muestreo regular; áreas con la escala de fila de la grilla)
-    const step = Math.max(1, Math.round(Math.sqrt((r1 - r0 + 1) * (c1 - c0 + 1) / 600000))), sc = G.rowScale(g), nU = st.units.length, cat = !!L.classes;
+    const step = Math.max(1, Math.round(Math.sqrt((r1 - r0 + 1) * (c1 - c0 + 1) / 12e6))), sc = G.rowScale(g), nU = st.units.length, cat = !!L.classes;
     const cnt = cat ? L.classes.map(() => 0) : null, cntU = cat ? Array.from({ length: nU }, () => L.classes.map(() => 0)) : null, sum = new Float64Array(nU + 1), wsum = new Float64Array(nU + 1), vals = [];
     for (let r = r0; r <= r1; r += step) { const a = (g.res * sc[r]) ** 2 * step * step / 1e6; for (let c = c0; c <= c1; c += step) { const i = r * nx + c; if (mask[i] !== 1) continue; const v = val(r, c); if (!(v === v)) continue; const u = lab ? lab[i] - 1 : -1;
       if (cat) { if (v < 0) continue; cnt[v] += a; if (u >= 0) cntU[u][v] += a; } else { sum[nU] += v * a; wsum[nU] += a; if (u >= 0) { sum[u] += v * a; wsum[u] += a; } vals.push(v); } } }

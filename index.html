@@ -196,8 +196,8 @@ details summary{cursor:pointer;font-weight:600;color:var(--deep)}
     <p class="small" id="outletInfo">Sin punto de salida.</p>
 
     <h3><span class="step">2</span>Terreno (DEM)</h3>
-    <div class="seg"><label><input type="radio" name="dsrc" value="auto" checked>Automático · SRTM 30 m</label><label><input type="radio" name="dsrc" value="file">Mi DEM o levantamiento</label></div>
-    <div id="srcAuto" class="small muted">Se descarga solo el terreno necesario (SRTM, NASA/USGS, vía AWS Terrain Tiles) y se amplía hasta cerrar la cuenca. Ideal para cuencas de hasta unos 5 000 km².</div>
+    <div class="seg"><label><input type="radio" name="dsrc" value="auto" checked>Automático · Copernicus 30 m</label><label><input type="radio" name="dsrc" value="file">Mi DEM o levantamiento</label></div>
+    <div id="srcAuto" class="small muted">Se descarga solo el terreno necesario (Copernicus GLO-30, el DEM global de 30 m más exacto; respaldo SRTM) y se amplía hasta cerrar la cuenca. Ideal para cuencas de hasta unos 5 000 km².</div>
     <div id="srcFile" hidden>
       <label class="drop" id="drop"><input type="file" id="demFile" accept=".tif,.tiff,.asc,.txt,.csv,.xyz" hidden><b>Arrastra o elige un archivo</b><br><span class="small">GeoTIFF (ALOS PALSAR 12.5 m del ASF, dron, QGIS) · ASCII Grid (.asc) · puntos E,N,Z (.csv, .txt, .xyz) de estación total o GNSS</span></label>
       <p class="small" id="demInfo"></p>
@@ -528,25 +528,25 @@ body.wx-on .coords{display:none}
 <script src="vendor/proj4.js"></script>
 <script src="vendor/geotiff.js" defer></script>
 <script src="vendor/delaunator.min.js" defer></script>
-<script src="js/core.js?v=202612301120" defer></script>
-<script src="js/dem.js?v=202612301120" defer></script>
-<script src="js/basin.js?v=202612301120" defer></script>
-<script src="js/epm.js?v=202612301120" defer></script>
-<script src="js/capas.js?v=202612301120" defer></script>
-<script src="js/sens.js?v=202612301120" defer></script>
-<script src="js/sim.js?v=202612301120" defer></script>
-<script src="js/report.js?v=202612301120" defer></script>
-<script src="js/method.js?v=202612301120" defer></script>
-<script src="js/clima.js?v=202612301120" defer></script>
-<script src="js/pisco.js?v=202612301120" defer></script>
-<script src="js/suelos.js?v=202612301120" defer></script>
-<script src="js/campo.js?v=202612301120" defer></script>
-<script src="js/caudal.js?v=202612301120" defer></script>
-<script src="js/windy.js?v=202612301120" defer></script>
-<script src="js/view3d.js?v=202612301120" defer></script>
-<script src="js/app.js?v=202612301120" defer></script>
-<script src="js/obras.js?v=202612301120" defer></script>
-<script src="js/bati.js?v=202612301120" defer></script>
-<script src="js/simui.js?v=202612301120" defer></script>
+<script src="js/core.js?v=202612301129" defer></script>
+<script src="js/dem.js?v=202612301129" defer></script>
+<script src="js/basin.js?v=202612301129" defer></script>
+<script src="js/epm.js?v=202612301129" defer></script>
+<script src="js/capas.js?v=202612301129" defer></script>
+<script src="js/sens.js?v=202612301129" defer></script>
+<script src="js/sim.js?v=202612301129" defer></script>
+<script src="js/report.js?v=202612301129" defer></script>
+<script src="js/method.js?v=202612301129" defer></script>
+<script src="js/clima.js?v=202612301129" defer></script>
+<script src="js/pisco.js?v=202612301129" defer></script>
+<script src="js/suelos.js?v=202612301129" defer></script>
+<script src="js/campo.js?v=202612301129" defer></script>
+<script src="js/caudal.js?v=202612301129" defer></script>
+<script src="js/windy.js?v=202612301129" defer></script>
+<script src="js/view3d.js?v=202612301129" defer></script>
+<script src="js/app.js?v=202612301129" defer></script>
+<script src="js/obras.js?v=202612301129" defer></script>
+<script src="js/bati.js?v=202612301129" defer></script>
+<script src="js/simui.js?v=202612301129" defer></script>
 </body>
 </html>

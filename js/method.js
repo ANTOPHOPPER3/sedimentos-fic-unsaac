@@ -3,6 +3,10 @@
 (function (S) {
   const M = S.Method = {};
   M.REFS = [
+    'Huerta, A., Aybar, C., Imfeld, N., Correa, K., Felipe-Obando, O., Rau, P., Drenkhan, F., & Lavado-Casimiro, W. (2023). High-resolution grids of daily air temperature for Peru - the new PISCOt v1.2 dataset. Scientific Data, 10, 847. https://doi.org/10.1038/s41597-023-02777-w',
+    'Bielski, C., López-Vázquez, C., Grohmann, C. H., Guth, P. L., Hawker, L., Gesch, D., Trevisani, S., Herrera-Cruz, V., Riazanoff, S., Corseaux, A., Reuter, H., & Strobl, P. (2024). Novel approach for ranking DEMs: Copernicus DEM improves one arc second open global topography. IEEE Transactions on Geoscience and Remote Sensing, 62, 1–22. https://doi.org/10.1109/TGRS.2024.3368015',
+    'European Space Agency. (2021). Copernicus Global Digital Elevation Model GLO-30 [Conjunto de datos]. Distribuido por OpenTopography. https://doi.org/10.5069/G9028PQB',
+    'Guth, P. L., & Geoffroy, T. M. (2021). LiDAR point cloud and ICESat-2 evaluation of 1 second global digital elevation models: Copernicus wins. Transactions in GIS, 25(5), 2245–2261. https://doi.org/10.1111/tgis.12825',
     'Instituto Geológico, Minero y Metalúrgico. (2026). Carta Geológica Nacional a escala 1:100 000, integrada [Servicio de mapas SERV_GEOLOGIA_100K_INTEGRADA]. GEOCATMIN. https://geocatmin.ingemmet.gob.pe/',
     'Ministerio de Agricultura. (2009). Reglamento de Clasificación de Tierras por su Capacidad de Uso Mayor (Decreto Supremo N.° 017-2009-AG). Diario Oficial El Peruano.',
     'Soil Science Division Staff. (2017). Soil survey manual (USDA Handbook 18). United States Department of Agriculture.',
@@ -42,7 +46,7 @@
     'Zippenfenig, P. (2023). Open-Meteo.com Weather API [Software]. Zenodo. https://doi.org/10.5281/ZENODO.7970649',
   ];
   M.CREDITS = [
-    ['Terreno automático', 'SRTM (NASA/USGS/JPL), distribuido como AWS Terrain Tiles (Mapzen, Amazon Open Data).', 'https://registry.opendata.aws/terrain-tiles/'],
+    ['Terreno automático', 'Copernicus GLO-30 (ESA; WorldDEM © DLR y Airbus), distribuido por OpenTopography; respaldo: SRTM (NASA/USGS/JPL) como AWS Terrain Tiles.', 'https://doi.org/10.5069/G9028PQB'],
     ['DEM ALOS PALSAR 12.5 m', 'Alaska Satellite Facility (ASF DAAC); © JAXA/METI. Lo descarga el usuario.', 'https://search.asf.alaska.edu/'],
     ['Imágenes satelitales', 'Esri World Imagery (Esri, Maxar, Earthstar Geographics).', 'https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9'],
     ['Mapas base y búsqueda', 'OpenStreetMap y sus colaboradores; Nominatim; Photon (Komoot); OpenTopoMap.', 'https://www.openstreetmap.org/copyright'],

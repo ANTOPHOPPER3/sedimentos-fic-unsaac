@@ -249,7 +249,7 @@
     let z = auto ? 12 : +zsel;
     const MAXT = { 13: 100, 12: 144, 11: 196, 10: 225, 9: 256 };
     let [tx, ty] = G.tileXY(lat, lon, z), win = { x0: tx - 1, x1: tx + 1, y0: ty - 1, y1: ty + 1 };
-    let refined = false;
+    let refined = false, useCop = true;
     for (let it = 0; it < 14; it++) {
       const nt = (win.x1 - win.x0 + 1) * (win.y1 - win.y0 + 1);
       if (nt > (MAXT[z] || 144)) {
@@ -257,7 +257,9 @@
         throw new Error('La cuenca es demasiado grande para el navegador. Usa un DEM propio recortado.');
       }
       S.busy(`Descargando terreno (${nt} mosaicos, z${z})…`, 0);
-      const g = await G.fromTiles(z, win.x0, win.y0, win.x1, win.y1, p => S.busy(`Descargando terreno (${nt} mosaicos, z${z})…`, p));
+      let g = null;
+      if (useCop) { try { S.busy('Descargando terreno Copernicus GLO-30…', 0); g = await G.fromCop30(z, win.x0, win.y0, win.x1, win.y1, p => S.busy('Descargando terreno Copernicus GLO-30…', p), auto ? 7.5e6 : Math.min(7.5e6, nt * 65536)); } catch (e) { console.warn(e); useCop = false; S.toast('Copernicus GLO-30 no respondió: se usa SRTM (AWS Terrain Tiles).', 'warn', 8000); } }
+      if (!g) g = await G.fromTiles(z, win.x0, win.y0, win.x1, win.y1, p => S.busy(`Descargando terreno (${nt} mosaicos, z${z})…`, p));
       S.busy('Calculando direcciones de flujo…', 0);
       await B.hydrology(g, (p, m) => S.busy(m + ` (${S.fmtInt(g.nx * g.ny)} celdas)`, p));
       const outlet = B.snap(g, lat, lon, snapR);
@@ -394,7 +396,7 @@
     const cls = ['0–3 %', '3–7 %', '7–12 %', '12–25 %', '25–50 %', '> 50 %'], tot = w.slopeHist.reduce((a, b) => a + b, 0) || 1;
     S.barChart($('chSlope'), w.slopeHist.map((v, i) => ({ label: cls[i], value: v / tot * 100, color: S.ramps.erosion(i / 5).map(Math.round).reduce((s, c, j) => s + (j ? ',' : 'rgb(') + c, '') + ')' })), { fmt: v => S.fmt(v, 1) + ' %' });
     renderBands();
-    $('demCredit').innerHTML = 'Terreno: ' + S.esc(st.grid.name || '') + (st.grid.source === 'srtm' ? ' · SRTM (NASA/USGS) distribuido por AWS Terrain Tiles (Mapzen).' : '.') + ` Celda ≈ ${S.fmt(G.cellSizeM(st.grid), 1)} m.`;
+    $('demCredit').innerHTML = 'Terreno: ' + S.esc(st.grid.name || '') + (st.grid.source === 'srtm' ? ' · SRTM (NASA/USGS) distribuido por AWS Terrain Tiles (Mapzen).' : st.grid.source === 'cop30' ? ' · Copernicus GLO-30 (ESA, Airbus, DLR) distribuido por OpenTopography (doi:10.5069/G9028PQB).' : '.') + ` Celda ≈ ${S.fmt(G.cellSizeM(st.grid), 1)} m.`;
   }
   function renderBands() {
     const step = +$('bandStep').value; const all = new Int32Array(st.labels.length); for (let i = 0; i < all.length; i++) all[i] = st.labels[i] ? 1 : 0;
