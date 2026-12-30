@@ -284,7 +284,7 @@
   /* =============== subcuencas =============== */
   function relabel(first) {
     const g = st.grid;
-    st.clima = null; st.climaRuns = {}; st.pisco = null; // el clima por subcuenca depende de las unidades: se vuelve a calcular
+    st.clima = null; st.climaRuns = {}; st.pisco = null; st.mapas = {}; // el clima por subcuenca depende de las unidades: se vuelve a calcular
     st.labels = B.label(g, st.mask, st.outlets);
     // quitar salidas sin celdas
     const cnt = new Map(); for (let i = 0; i < st.labels.length; i++) if (st.labels[i]) cnt.set(st.labels[i], (cnt.get(st.labels[i]) || 0) + 1);
@@ -376,7 +376,7 @@
 
   /* =============== pestaña Cuenca =============== */
   function renderCuenca() {
-    const has = st.units.length > 0; $('basinEmpty').hidden = has; $('basinBox').hidden = !has; if (!has) return;
+    const has = st.units.length > 0; $('basinEmpty').hidden = has; $('basinBox').hidden = !has; S.Suelos && S.Suelos.render(st); if (!has) return;
     const w = st.whole;
     $('kpis').innerHTML = [
       ['big', S.fmt(w.F, 2) + ' km²', 'Área de la cuenca (F)'], ['', S.fmt(w.O, 2) + ' km', 'Perímetro (O)'], ['', S.fmt(w.Lv, 2) + ' km', 'Cauce principal (Lv)'],
