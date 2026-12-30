@@ -67,6 +67,24 @@
   };
 
   /* ---------- análisis ---------- */
+  // cuantil de la normal estándar (Acklam, 2003; error < 1.2e-9)
+  function zq(p) {
+    const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239], b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572], c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783], d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+    const pl = 0.02425; let q, r;
+    if (p < pl) { q = Math.sqrt(-2 * Math.log(p)); return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+    if (p > 1 - pl) { q = Math.sqrt(-2 * Math.log(1 - p)); return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+    q = p - 0.5; r = q * q; return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+  }
+  // caudales mínimos de n días con período de retorno T: Log-Pearson III sobre los mínimos anuales (como StreamStats, p. ej. 7Q10;
+  // Riggs, 1972), factor de frecuencia de Wilson–Hilferty con probabilidad de no excedencia 1/T
+  function lowFlows(days, full, nd) {
+    const byY = {}; days.forEach(dd => (byY[dd.y] = byY[dd.y] || []).push(dd.q));
+    const mins = full.map(y => { const v = byY[y]; let s = 0, mn = Infinity; for (let i = 0; i < v.length; i++) { s += v[i]; if (i >= nd) s -= v[i - nd]; if (i >= nd - 1) mn = Math.min(mn, s / nd); } return { y, q: mn }; }).filter(o => isFinite(o.q) && o.q > 0);
+    if (mins.length < 10) return { mins, T: [] };
+    const x = mins.map(o => Math.log10(o.q)), n = x.length, mu = mean(x), sg = sd(x), g = n * x.reduce((t, v) => t + (v - mu) ** 3, 0) / ((n - 1) * (n - 2) * sg ** 3);
+    const K = p => { const z = zq(p); return Math.abs(g) < 1e-3 ? z : (2 / g) * ((1 + g * z / 6 - g * g / 36) ** 3 - 1); };
+    return { mins, g, T: [2, 5, 10, 20].map(T => ({ T, q: 10 ** (mu + K(1 / T) * sg) })) };
+  }
   function analyze(c, fc) {
     const days = []; c.time.forEach((t, i) => { const v = c.q[i]; if (v != null && isFinite(v)) days.push({ t, y: +t.slice(0, 4), m: +t.slice(5, 7) - 1, q: v }); });
     const years = {}; days.forEach(d => (years[d.y] = years[d.y] || []).push(d));
@@ -82,7 +100,8 @@
     const mx = annual.map(a => a.max), mu = mean(mx), sg = sd(mx), KT = T => -(Math.sqrt(6) / Math.PI) * (0.5772 + Math.log(Math.log(T / (T - 1))));
     const gumbel = [2, 5, 10, 25, 50, 100].map(T => ({ T, q: mu + KT(T) * sg }));
     const rec = days.reduce((a, b) => b.q > a.q ? b : a, days[0]);
-    return { days, years: full, y0: full[0], y1: full[full.length - 1], n: days.length, mon, monSd, annual, fdc, Q95: exc(95), Q90: exc(90), Q50: exc(50), Q10: exc(10), qMean: mean(sorted), rec, gumbel, fc };
+    const low7 = lowFlows(days, full, 7), low30 = lowFlows(days, full, 30);
+    return { days, years: full, y0: full[0], y1: full[full.length - 1], n: days.length, mon, monSd, annual, fdc, Q95: exc(95), Q90: exc(90), Q50: exc(50), Q10: exc(10), Q25: exc(25), Q75: exc(75), qMean: mean(sorted), rec, gumbel, low7, low30, qMinD: Math.min(...days.filter(inFull).map(d => d.q)), fc };
   }
   // factores de corrección mes a mes (referencia / GloFAS)
   const factors = c => c.mon.map((g, m) => { const r = c.ref.q[m]; return isFinite(r) && g > 0 ? r / g : NaN; });
@@ -92,7 +111,7 @@
     const f = factors(c), key = f.join(',');
     if (c._v && c._vk === key) return c._v;
     const v = analyze({ time: c.days.map(d => d.t), q: c.days.map(d => d.q * (isFinite(f[d.m]) ? f[d.m] : 1)) }, c.fc);
-    c._v = Object.assign({}, c, { days: v.days, mon: v.mon, monSd: v.monSd, annual: v.annual, fdc: v.fdc, Q95: v.Q95, Q90: v.Q90, Q50: v.Q50, Q10: v.Q10, qMean: v.qMean, rec: v.rec, gumbel: v.gumbel }); c._vk = key;
+    c._v = Object.assign({}, c, { days: v.days, mon: v.mon, monSd: v.monSd, annual: v.annual, fdc: v.fdc, Q95: v.Q95, Q90: v.Q90, Q50: v.Q50, Q10: v.Q10, Q25: v.Q25, Q75: v.Q75, qMean: v.qMean, rec: v.rec, gumbel: v.gumbel, low7: v.low7, low30: v.low30, qMinD: v.qMinD }); c._vk = key;
     return c._v;
   };
   Q.monthly = c => { const f = factors(c); return c.mon.map((g, m) => c.corr && isFinite(f[m]) ? g * f[m] : g); };
@@ -188,6 +207,8 @@
     'Alfieri, L., Burek, P., Dutra, E., Krzeminski, B., Muraro, D., Thielen, J., & Pappenberger, F. (2013). GloFAS – global ensemble streamflow forecasting and flood early warning. <i>Hydrology and Earth System Sciences, 17</i>(3), 1161–1175. https://doi.org/10.5194/hess-17-1161-2013',
     'Zippenfenig, P. (2023). <i>Open-Meteo.com Weather API</i> [Software]. Zenodo. https://doi.org/10.5281/ZENODO.7970649',
     'Chow, V. T., Maidment, D. R., & Mays, L. W. (1988). <i>Applied hydrology</i>. McGraw-Hill.',
+    'Riggs, H. C. (1972). Low-flow investigations. En <i>Techniques of Water-Resources Investigations of the United States Geological Survey</i> (Libro 4, Cap. B1). U.S. Geological Survey. https://doi.org/10.3133/twri04B1',
+    'Ries, K. G., III, Newson, J. K., Smith, M. J., Guthrie, J. D., Steeves, P. A., Haluska, T. L., Kolb, K. R., Thompson, R. F., Santoro, R. D., & Vraga, H. W. (2017). <i>StreamStats, version 4</i> (Fact Sheet 2017–3046). U.S. Geological Survey. https://doi.org/10.3133/fs20173046',
     'Agua y Agro Asesores Asociados S.A.C. (2005). <i>Confrontación de oferta y demanda de la cuenca del Apurímac al río Salado. Resumen ejecutivo</i>. Gobierno Regional de Arequipa, Gobierno Regional de Cusco y Autoridad Nacional del Agua. https://repositorio.ana.gob.pe/handle/20.500.12543/2398'
   ];
   const fsrc = (c, extra) => `<p class="fsrc"><b>Fuente:</b> elaboración propia con el reanálisis y pronóstico de caudales de GloFAS v4 (Harrigan et al., 2023; Alfieri et al., 2013), obtenidos mediante Open-Meteo (Zippenfenig, 2023), celda ${S.fmt(c.chosen.lat, 3)}, ${S.fmt(c.chosen.lon, 3)}${extra ? '. ' + extra : ''}.</p>`;
@@ -228,6 +249,15 @@
       <p class="small">Q95 = ${S.fmt(v.Q95, 2)} m³/s (caudal de estiaje garantizado el 95 % del tiempo)${isFinite(c.design.est) ? `; el plano indica un estiaje de ${S.fmt(c.design.est, 2)} m³/s` : ''}. La captación de 2.5 m³/s queda asegurada el <b>${S.fmt(pctAbove(c, 2.5), 0)} %</b> del tiempo.</p>
       <h3>Máximos anuales y crecidas (Gumbel)</h3><div id="qMax" class="chartbox"></div>${fsrc(c, 'Distribución de Gumbel por el método de momentos (Chow et al., 1988)')}
       <div class="scroll"><table><thead><tr><th>Período de retorno T (años)</th>${c.gumbel.map(g => `<th>${g.T}</th>`).join('')}</tr></thead><tbody><tr><td>Q máximo diario (m³/s)</td>${v.gumbel.map(g => `<td>${S.fmt(g.q, 1)}</td>`).join('')}</tr></tbody></table></div>
+      <h3>Estadísticas de caudal en el punto (como StreamStats)</h3>
+      <div class="scroll"><table><thead><tr><th style="text-align:left">Estadística</th><th>m³/s</th><th style="text-align:left">Significado</th></tr></thead><tbody>
+        ${[['Caudal medio (Qmed)', v.qMean, 'promedio de todos los días'], ['Q10', v.Q10, 'superado el 10 % del tiempo (aguas altas)'], ['Q25', v.Q25, 'superado el 25 % del tiempo'], ['Q50 (mediana)', v.Q50, 'superado la mitad del tiempo'], ['Q75', v.Q75, 'superado el 75 % del tiempo'], ['Q90', v.Q90, 'superado el 90 % del tiempo'], ['Q95', v.Q95, 'superado el 95 % del tiempo (estiaje)'],
+          ...v.low7.T.map(t => [`7Q${t.T}`, t.q, `mínimo medio de 7 días con período de retorno de ${t.T} años`]), ...v.low30.T.filter(t => t.T === 2 || t.T === 5 || t.T === 10).map(t => [`30Q${t.T}`, t.q, `mínimo medio de 30 días, T = ${t.T} años`]),
+          ['Mínimo diario registrado', v.qMinD, `${c.y0}–${c.y1}`], ...v.gumbel.filter(g => [2, 10, 50, 100].includes(g.T)).map(g => [`Qmáx diario T = ${g.T} años`, g.q, 'Gumbel, máximos anuales'])]
+          .map(([a, b, t]) => `<tr><td style="text-align:left">${a}</td><td><b>${S.fmt(b, b < 10 ? 3 : 2)}</b></td><td style="text-align:left;white-space:normal" class="small">${t}</td></tr>`).join('')}
+      </tbody></table></div>
+      ${fsrc(c, 'Mínimos de 7 y 30 días con la distribución Log-Pearson tipo III sobre los mínimos anuales (Riggs, 1972), como StreamStats del USGS (Ries et al., 2017)' + (isFinite(v.low7.g) ? `; coeficiente de asimetría de los logaritmos g = ${S.fmt(v.low7.g, 2)}` : ''))}
+      <p class="small">${isFinite(c.design.est) && v.low7.T.length ? estTxt(c.design.est, v.low7.T) : ''}${v.low7.T.length && v.low7.T[2] ? `En un año seco de cada diez, el caudal medio de 7 días baja a <b>${S.fmt(v.low7.T[2].q, 2)} m³/s</b>${v.low7.T[2].q < 2.5 ? ', por debajo de la captación de 2.5 m³/s' : ', por encima de la captación de 2.5 m³/s'}.` : ''}</p>
       <p class="small muted">${c.corr ? 'Con la corrección activa, cada máximo se multiplica por el factor de su mes: es una aproximación, porque el factor se calculó con caudales medios y no con crecidas. ' : ''}Son máximos de caudal medio diario; el pico instantáneo es mayor (en cuencas de este tamaño suele ser 1.2 a 1.6 veces). ${isFinite(c.design.q100) ? `El plano usa Q100 = ${S.fmt(c.design.q100, 0)} m³/s.` : ''}</p>
       <div class="row" style="margin-top:10px"><button class="btn primary" id="qToSim">Usar estos caudales mensuales en la simulación</button><button class="btn" id="qCsv">Serie diaria CSV</button><button class="btn" id="qCsvM">Mensual y crecidas CSV</button></div>
       <div class="biblio"><h4>Referencias bibliográficas</h4><ol>${BIB.slice().sort((a, b) => a.localeCompare(b, 'es')).map(r => `<li>${r.replace(/(https:\/\/\S+)$/, '<a href="$1" target="_blank" rel="noopener">$1</a>')}</li>`).join('')}</ol></div>
@@ -251,8 +281,11 @@
     };
     const vv = Q.view(c), ff = factors(c);
     $('qCsv').onclick = () => S.download(`caudal_glofas_diario_${c.y0}-${c.y1}.csv`, 'FECHA;Q_GLOFAS_m3s' + (c.corr ? ';Q_CORREGIDO_m3s' : '') + '\n' + c.days.map(d => `${d.t};${d.q.toFixed(3)}${c.corr ? ';' + (d.q * (isFinite(ff[d.m]) ? ff[d.m] : 1)).toFixed(3) : ''}`).join('\n') + `\n\nFuente: GloFAS v4 (Copernicus/ECMWF) vía Open-Meteo, celda ${c.chosen.lat}, ${c.chosen.lon}, consultado el ${c.fecha}.`, 'text/csv');
-    $('qCsvM').onclick = () => S.download(`caudal_glofas_mensual_crecidas.csv`, ['MES;Q_GLOFAS;Q_REFERENCIA;FACTOR;Q_USADO', ...MES.map((n, i) => `${n};${c.mon[i].toFixed(3)};${isFinite(c.ref.q[i]) ? c.ref.q[i] : ''};${isFinite(ff[i]) ? ff[i].toFixed(4) : ''};${Q.monthly(c)[i].toFixed(3)}`), '', 'T_ANIOS;Q_GUMBEL_m3s', ...vv.gumbel.map(g => `${g.T};${g.q.toFixed(2)}`), '', 'ANIO;Q_MEDIO;Q_MAX_DIARIO;FECHA_MAX;Q_MIN', ...vv.annual.map(a => `${a.y};${a.mean.toFixed(3)};${a.max.toFixed(2)};${a.maxT};${a.min.toFixed(3)}`)].join('\n') + `\n\nFuente: GloFAS v4 vía Open-Meteo; referencia: ${c.ref.name}.`, 'text/csv');
+    $('qCsvM').onclick = () => S.download(`caudal_glofas_mensual_crecidas.csv`, ['MES;Q_GLOFAS;Q_REFERENCIA;FACTOR;Q_USADO', ...MES.map((n, i) => `${n};${c.mon[i].toFixed(3)};${isFinite(c.ref.q[i]) ? c.ref.q[i] : ''};${isFinite(ff[i]) ? ff[i].toFixed(4) : ''};${Q.monthly(c)[i].toFixed(3)}`), '', 'T_ANIOS;Q_GUMBEL_m3s', ...vv.gumbel.map(g => `${g.T};${g.q.toFixed(2)}`), '', 'ESTADISTICA;Q_m3s', `QMED;${vv.qMean.toFixed(3)}`, ...['Q10', 'Q25', 'Q50', 'Q75', 'Q90', 'Q95'].map(k => `${k};${vv[k].toFixed(3)}`), ...vv.low7.T.map(t => `7Q${t.T};${t.q.toFixed(3)}`), ...vv.low30.T.map(t => `30Q${t.T};${t.q.toFixed(3)}`), `QMIN_DIARIO;${vv.qMinD.toFixed(3)}`, '', 'ANIO;Q_MEDIO;Q_MAX_DIARIO;FECHA_MAX;Q_MIN', ...vv.annual.map(a => `${a.y};${a.mean.toFixed(3)};${a.max.toFixed(2)};${a.maxT};${a.min.toFixed(3)}`)].join('\n') + `\n\nFuente: GloFAS v4 vía Open-Meteo; referencia: ${c.ref.name}.`, 'text/csv');
   };
+  // ubica el estiaje del plano entre los 7Qx de la serie
+  const estTxt = (e, T) => { const hi = T.filter(t => t.q >= e), lo = T.filter(t => t.q < e); const f = t => `7Q${t.T} = ${S.fmt(t.q, 2)}`;
+    return `El caudal de estiaje del plano (${S.fmt(e, 2)} m³/s) ${!hi.length ? `es mayor que el ${f(T[0])} m³/s: es un estiaje frecuente (más de un año de cada dos)` : !lo.length ? `es menor que el ${f(T[T.length - 1])} m³/s: corresponde a un estiaje más raro que uno cada ${T[T.length - 1].T} años` : `está entre el ${f(hi[hi.length - 1])} y el ${f(lo[0])} m³/s`}. `; };
   const pctAbove = (c, q) => { const f = c.corr ? factors(c) : null; let n = 0, t = 0; c.days.forEach(d => { t++; if (d.q * (f && isFinite(f[d.m]) ? f[d.m] : 1) >= q) n++; }); return t ? n / t * 100 : NaN; };
   Q.BIB = BIB; Q.MES = MES;
 })(window.SED);

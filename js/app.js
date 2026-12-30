@@ -211,6 +211,14 @@
     renderOvl();
   }
 
+  // enlace compartido (?lat=…&lon=…): abre la página y delimita esa cuenca con el terreno automático
+  function bootFromURL() {
+    const q = new URLSearchParams(location.search), lat = parseFloat(q.get('lat')), lon = parseFloat(q.get('lon'));
+    if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 60 || Math.abs(lon) > 180) return;
+    const aj = parseFloat(q.get('ajuste')); if (isFinite(aj) && aj > 0) $('snapR').value = aj;
+    const r = document.querySelector('input[name=dsrc][value=auto]'); if (r) { r.checked = true; r.dispatchEvent(new Event('change')); }
+    map.setView([lat, lon], 12); setOutlet(lat, lon); S.toast('Abriendo la cuenca del enlace compartido…', 'info', 4000); runBasin();
+  }
   /* =============== delimitación =============== */
   async function runBasin() {
     if (!st.outletLL) { S.toast('Primero marca el punto de salida en el mapa o escribe sus coordenadas.', 'warn'); return; }
@@ -404,6 +412,7 @@
     const cls = ['0–3 %', '3–7 %', '7–12 %', '12–25 %', '25–50 %', '> 50 %'], tot = w.slopeHist.reduce((a, b) => a + b, 0) || 1;
     S.barChart($('chSlope'), w.slopeHist.map((v, i) => ({ label: cls[i], value: v / tot * 100, color: S.ramps.erosion(i / 5).map(Math.round).reduce((s, c, j) => s + (j ? ',' : 'rgb(') + c, '') + ')' })), { fmt: v => S.fmt(v, 1) + ' %' });
     renderBands();
+    try { S.Perfil && S.Perfil.render(st); } catch (e) { console.error(e); }
     $('demCredit').innerHTML = 'Terreno: ' + S.esc(st.grid.name || '') + (st.grid.source === 'srtm' ? ' · SRTM (NASA/USGS) distribuido por AWS Terrain Tiles (Mapzen).' : st.grid.source === 'cop30' ? ' · Copernicus GLO-30 (ESA, Airbus, DLR) distribuido por OpenTopography (doi:10.5069/G9028PQB).' : '.') + ` Celda ≈ ${S.fmt(G.cellSizeM(st.grid), 1)} m.`;
   }
   function renderBands() {
@@ -604,6 +613,15 @@
     ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('hover'); }));
     drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) loadFile(f); });
     $('runBasin').onclick = runBasin;
+    $('shareLink').onclick = async () => {
+      if (!st.outletLL) return;
+      const u = new URL(location.href.split('#')[0]); u.search = ''; u.searchParams.set('lat', st.outletLL.lat.toFixed(6)); u.searchParams.set('lon', st.outletLL.lon.toFixed(6));
+      const sr = S.num($('snapR').value, 150); if (sr !== 150) u.searchParams.set('ajuste', sr);
+      const link = u.toString() + '#cuenca';
+      try { await navigator.clipboard.writeText(link); S.toast('Enlace copiado: quien lo abra verá esta misma cuenca delimitada.', 'ok', 6000); }
+      catch (e) { S.dialog('Enlace de esta cuenca', `<p>Copia este enlace:</p><input style="width:100%" value="${S.esc(link)}" onclick="this.select()" readonly>`, [{ label: 'Cerrar', primary: true, value: 1 }]); }
+    };
+    setTimeout(bootFromURL, 700);
     $('thr').oninput = () => { st.thrKm2 = thrToKm2(+$('thr').value); $('thrLab').textContent = S.fmt(st.thrKm2, st.thrKm2 < 1 ? 3 : 2); };
     $('thr').onchange = () => { if (!st.grid) return; computeStreams(); const P = B.params(st.grid, st.labels, st.units, st.streams); st.units.forEach((u, k) => { const old = u.p; u.p = P[k]; }); if (st.units.length > 1) { const all = new Int32Array(st.labels.length); for (let i = 0; i < all.length; i++) all[i] = st.labels[i] ? 1 : 0; st.whole = B.params(st.grid, all, [{ cell: st.outlet }], st.streams)[0]; } else st.whole = st.units[0].p; renderCuenca(); };
     $('pfaf').onclick = () => pfafstetter(null);

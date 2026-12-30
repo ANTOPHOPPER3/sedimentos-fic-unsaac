@@ -96,11 +96,12 @@
         ['Puntos de datos'], ['Punto', 'Unidad', 'Lat', 'Lon', 'Altitud (m)', 'P anual (mm)', 'T anual (°C)'], ...c.pts.map((p, i) => [i + 1, p.unit >= 0 ? st.units[p.unit].name : 'Cuenca', p.lat, p.lon, p.elev, p.P, p.T])],
         [34, 14, 14, 12, 10, 12, 10, 14, 14, 14, 10, 12]);
     }
+    { const pf = S.Perfil && S.Perfil.data(st); if (pf) { const stp = Math.max(1, Math.floor(pf.pts.length / 2000)); add('Perfil del cauce', [['Longitud (km)', +(pf.L / 1000).toFixed(3)], ['Cota naciente (m)', +pf.z0.toFixed(1)], ['Cota salida (m)', +pf.z1.toFixed(1)], ['Pendiente media (m/m)', +pf.Smed.toFixed(5)], ['Pendiente equivalente Taylor y Schwarz (m/m)', +pf.Seq.toFixed(5)], [`Pendiente últimos ${(pf.lf / 1000).toFixed(1)} km (m/m)`, +pf.Sfin.toFixed(5)], [], ['Distancia desde la naciente (m)', 'Cota DEM (m)', 'Cota lecho (m)'], ...pf.pts.filter((_, k) => k % stp === 0 || k === pf.pts.length - 1).map(p => [+p.d.toFixed(1), isFinite(p.z) ? +p.z.toFixed(2) : '', +p.zb.toFixed(2)])], [40, 14, 14]); } }
     if (st.caudal && st.caudal.days) {
       const c = st.caudal, v = S.Caudal.view(c), mon = S.Caudal.monthly(c), M = S.Caudal.MES;
       add('Caudal GloFAS', [['Fuente', 'GloFAS v4 (Copernicus/ECMWF) vía Open-Meteo Flood API'], ['Celda', c.chosen.lat + ', ' + c.chosen.lon], ['Período', c.y0 + '–' + c.y1], ['Consulta', c.fecha], ['Corrección', c.corr ? 'Sí, con ' + c.ref.name : 'No'], [],
         ['Mes', 'Q GloFAS (m³/s)', 'σ entre años', 'Q referencia', 'Factor', 'Q usado'], ...M.map((m, i) => [m, c.mon[i], c.monSd[i], c.ref.q[i], isFinite(c.ref.q[i]) && c.mon[i] > 0 ? c.ref.q[i] / c.mon[i] : '', mon[i]]), [],
-        ['Q medio', v.qMean], ['Q95', v.Q95], ['Q90', v.Q90], ['Q50', v.Q50], ['Q10', v.Q10], ['Máximo diario', v.rec.q, v.rec.t], [],
+        ['Q medio', v.qMean], ['Q10', v.Q10], ['Q25', v.Q25], ['Q50', v.Q50], ['Q75', v.Q75], ['Q90', v.Q90], ['Q95', v.Q95], ...v.low7.T.map(t => ['7Q' + t.T + ' (Log-Pearson III)', t.q]), ...v.low30.T.map(t => ['30Q' + t.T + ' (Log-Pearson III)', t.q]), ['Mínimo diario', v.qMinD], ['Máximo diario', v.rec.q, v.rec.t], [],
         ['T (años)', 'Q Gumbel (m³/s)'], ...v.gumbel.map(g => [g.T, g.q]), [], ['Año', 'Q medio', 'Q máx. diario', 'Fecha', 'Q mín.'], ...v.annual.map(a => [a.y, a.mean, a.max, a.maxT, a.min])], [22, 16, 14, 14, 10, 12]);
       add('Caudal diario', [['Fecha', 'Q GloFAS (m³/s)', ...(c.corr ? ['Q corregido'] : [])], ...c.days.map((d, k) => [d.t, d.q, ...(c.corr ? [v.days[k] ? v.days[k].q : ''] : [])])], [12, 14, 14]);
     }
@@ -170,6 +171,7 @@
       h2('2. Parámetros morfométricos');
       table(['Unidad', 'F km²', 'O km', 'Lv km', 'Hmín', 'Hmáx', 'Hmed', 'D m', 'Isr', 'Kc'], st.units.map(u => [u.name, f(u.p.F, 3), f(u.p.O), f(u.p.Lv), fi(u.p.Hmin), fi(u.p.Hmax), fi(u.p.Hsr), fi(u.p.D), f(u.p.Isr, 3), f(u.p.Kc)]));
       const hy = await svgToPng($('chHyps'), 1000); if (hy) { image(hy, CW * 0.8); }
+      const pf = S.Perfil && S.Perfil.data(st); if (pf) { para(`Perfil longitudinal del cauce principal: ${f(pf.L / 1000, 2)} km desde la naciente (${fi(pf.z0)} m) hasta la salida (${fi(pf.z1)} m); pendiente media ${f(pf.Smed * 100, 2)} %, pendiente equivalente de Taylor y Schwarz (1952) ${f(pf.Seq * 100, 2)} %, pendiente en los últimos ${f(pf.lf / 1000, 1)} km ${pf.Sfin.toFixed(4)} m/m.`); const pi = $('chPerfil') && await svgToPng($('chPerfil'), 1100); if (pi) image(pi, CW * 0.9); }
       if (st.clima) {
         const c = st.clima, sx = c.stats; h2('Clima e hidrología de la cuenca');
         para(`Fuente: ${c.fuente}. Período ${c.y0}–${c.y1}. Precipitación media anual ${fi(sx.P && sx.P.mean)} mm (desviación estándar ${fi(sx.P && sx.P.sd)} mm; año más lluvioso ${sx.P ? sx.P.yMax : '—'}, más seco ${sx.P ? sx.P.yMin : '—'}); temperatura media ${f(sx.T && sx.T.mean, 1)} °C; viento medio ${f(sx.V10 && sx.V10.mean, 2)} m/s a 10 m y ${f(sx.V2 && sx.V2.mean, 2)} m/s a 2 m; radiación ${f(sx.Rs && sx.Rs.mean, 1)} MJ/m²/día; humedad relativa ${f(sx.RH && sx.RH.mean, 0)} %; ET₀ (FAO-56 Penman-Monteith) ${fi(sx.ET0 && sx.ET0.mean)} mm/año.`);
@@ -181,7 +183,7 @@
       }
       if (st.caudal && st.caudal.days) {
         const c = st.caudal, v = S.Caudal.view(c); h2('Caudal del río (GloFAS)');
-        para(`Serie diaria de GloFAS v4 en la celda ${c.chosen.lat.toFixed(3)}, ${c.chosen.lon.toFixed(3)}, ${c.y0}–${c.y1}${c.corr ? ', corregida con ' + c.ref.name : ''}. Q medio ${f(v.qMean)} m³/s; Q95 ${f(v.Q95)} m³/s; Q50 ${f(v.Q50)} m³/s; Q100 (Gumbel) ${f(v.gumbel.find(g => g.T === 100).q, 1)} m³/s.`);
+        para(`Serie diaria de GloFAS v4 en la celda ${c.chosen.lat.toFixed(3)}, ${c.chosen.lon.toFixed(3)}, ${c.y0}–${c.y1}${c.corr ? ', corregida con ' + c.ref.name : ''}. Q medio ${f(v.qMean)} m³/s; Q95 ${f(v.Q95)} m³/s; Q50 ${f(v.Q50)} m³/s; Q100 (Gumbel) ${f(v.gumbel.find(g => g.T === 100).q, 1)} m³/s.${v.low7.T.length ? ` Caudales mínimos (Log-Pearson III, Riggs, 1972): 7Q2 ${f(v.low7.T[0].q, 2)}, 7Q10 ${f(v.low7.T[2].q, 2)} m³/s.` : ''}`);
         for (const id of ['qHyd', 'qMon', 'qFdc', 'qMax']) { const im = $(id) && await svgToPng($(id), 1100); if (im) image(im, CW * 0.9); }
       }
       if (st.pisco) { const p = st.pisco; h2('Lluvia PISCO (SENAMHI)'); para(`PISCOp v2.1 ${p.ver || 'unstable'} (Aybar et al., 2020), ${p.cells.length} celdas ponderadas por área, ${p.y0}–${p.y1}: precipitación media anual ${fi(p.annual.reduce((a, b) => a + b.P, 0) / p.annual.length)} mm.${p.T ? ` Temperatura media anual PISCOt v1.1 (${p.T.y0}–${p.T.y1}): ${p.T.mean.toFixed(1)} °C.` : ''}`); for (const id of ['psAnn', 'psCmp']) { const im = $(id) && await svgToPng($(id), 1100); if (im) image(im, CW * 0.9); } }

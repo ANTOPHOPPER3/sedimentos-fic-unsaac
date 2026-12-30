@@ -3,6 +3,9 @@
 (function (S) {
   const M = S.Method = {};
   M.REFS = [
+    'Taylor, A. B., & Schwarz, H. E. (1952). Unit-hydrograph lag and peak flow related to basin characteristics. Transactions, American Geophysical Union, 33(2), 235–246. https://doi.org/10.1029/TR033i002p00235',
+    'Riggs, H. C. (1972). Low-flow investigations. En Techniques of Water-Resources Investigations of the United States Geological Survey (Libro 4, Cap. B1). U.S. Geological Survey. https://doi.org/10.3133/twri04B1',
+    'Ries, K. G., III, Newson, J. K., Smith, M. J., Guthrie, J. D., Steeves, P. A., Haluska, T. L., Kolb, K. R., Thompson, R. F., Santoro, R. D., & Vraga, H. W. (2017). StreamStats, version 4 (Fact Sheet 2017–3046). U.S. Geological Survey. https://doi.org/10.3133/fs20173046',
     'Huerta, A., Aybar, C., Imfeld, N., Correa, K., Felipe-Obando, O., Rau, P., Drenkhan, F., & Lavado-Casimiro, W. (2023). High-resolution grids of daily air temperature for Peru - the new PISCOt v1.2 dataset. Scientific Data, 10, 847. https://doi.org/10.1038/s41597-023-02777-w',
     'Bielski, C., López-Vázquez, C., Grohmann, C. H., Guth, P. L., Hawker, L., Gesch, D., Trevisani, S., Herrera-Cruz, V., Riazanoff, S., Corseaux, A., Reuter, H., & Strobl, P. (2024). Novel approach for ranking DEMs: Copernicus DEM improves one arc second open global topography. IEEE Transactions on Geoscience and Remote Sensing, 62, 1–22. https://doi.org/10.1109/TGRS.2024.3368015',
     'European Space Agency. (2021). Copernicus Global Digital Elevation Model GLO-30 [Conjunto de datos]. Distribuido por OpenTopography. https://doi.org/10.5069/G9028PQB',
