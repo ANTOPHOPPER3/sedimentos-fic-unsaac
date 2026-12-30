@@ -249,7 +249,7 @@
     let z = auto ? 12 : +zsel;
     const MAXT = { 13: 100, 12: 144, 11: 196, 10: 225, 9: 256 };
     let [tx, ty] = G.tileXY(lat, lon, z), win = { x0: tx - 1, x1: tx + 1, y0: ty - 1, y1: ty + 1 };
-    let refined = false, useCop = true;
+    let refined = false, useCop = true, copCrop = false, copBox = null;
     for (let it = 0; it < 14; it++) {
       const nt = (win.x1 - win.x0 + 1) * (win.y1 - win.y0 + 1);
       if (nt > (MAXT[z] || 144)) {
@@ -258,7 +258,7 @@
       }
       S.busy(`Descargando terreno (${nt} mosaicos, z${z})…`, 0);
       let g = null;
-      if (useCop) { try { S.busy('Descargando terreno Copernicus GLO-30…', 0); g = await G.fromCop30(z, win.x0, win.y0, win.x1, win.y1, p => S.busy('Descargando terreno Copernicus GLO-30…', p), auto ? 7.5e6 : Math.min(7.5e6, nt * 65536)); } catch (e) { console.warn(e); useCop = false; S.toast('Copernicus GLO-30 no respondió: se usa SRTM (AWS Terrain Tiles).', 'warn', 8000); } }
+      if (useCop) { try { S.busy('Descargando terreno Copernicus GLO-30…', 0); g = await G.fromCop30(z, win.x0, win.y0, win.x1, win.y1, p => S.busy(copBox ? 'Recortando la cuenca a 30 m (Copernicus GLO-30)…' : 'Descargando terreno Copernicus GLO-30…', p), auto ? 7.5e6 : Math.min(7.5e6, nt * 65536), copBox); } catch (e) { console.warn(e); useCop = false; S.toast('Copernicus GLO-30 no respondió: se usa SRTM (AWS Terrain Tiles).', 'warn', 8000); } }
       if (!g) g = await G.fromTiles(z, win.x0, win.y0, win.x1, win.y1, p => S.busy(`Descargando terreno (${nt} mosaicos, z${z})…`, p));
       S.busy('Calculando direcciones de flujo…', 0);
       await B.hydrology(g, (p, m) => S.busy(m + ` (${S.fmtInt(g.nx * g.ny)} celdas)`, p));
@@ -275,10 +275,18 @@
           const [ax, ay] = G.tileXY(tl[0], tl[1], nz), [bx, by] = G.tileXY(br[0], br[1], nz);
           z = nz; win = { x0: ax - 1, x1: bx + 1, y0: ay - 1, y1: by + 1 }; continue;
         }
+        // Copernicus: si la ventana obligó a engrosar la celda, se recorta a la cuenca (+1 mosaico) y se repite a 30 m nativos
+        if (useCop && !copCrop && g.source === 'cop30' && G.cellSizeM(g) > 31) {
+          copCrop = true;
+          let r0 = Infinity, r1 = -1, c0 = Infinity, c1 = -1; for (const i of up.cells) { const r = (i / g.nx) | 0, c = i - r * g.nx; if (r < r0) r0 = r; if (r > r1) r1 = r; if (c < c0) c0 = c; if (c > c1) c1 = c; }
+          const mg = 1500 / Math.cos(G.toLL(g, G.cx(g, c0), G.cy(g, (r0 + r1) >> 1))[0] * Math.PI / 180); // 1.5 km de margen
+          copBox = [G.cx(g, c0) - mg, G.cy(g, r1) - mg, G.cx(g, c1) + mg, G.cy(g, r0) + mg];
+          continue;
+        }
         return { g, outlet, up };
       }
       const w = win.x1 - win.x0 + 1, h = win.y1 - win.y0 + 1, gx = Math.max(1, Math.ceil(w * 0.6)), gy = Math.max(1, Math.ceil(h * 0.6));
-      if (sd.w) win.x0 -= gx; if (sd.e) win.x1 += gx; if (sd.n) win.y0 -= gy; if (sd.s) win.y1 += gy;
+      copBox = null; if (sd.w) win.x0 -= gx; if (sd.e) win.x1 += gx; if (sd.n) win.y0 -= gy; if (sd.s) win.y1 += gy;
     }
     throw new Error('No se pudo cerrar la cuenca. Prueba con «Detalle: Rápido».');
   }

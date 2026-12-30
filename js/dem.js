@@ -181,9 +181,11 @@
   G.COP_URL = (la, lo) => { const ns = la < 0 ? 'S' : 'N', ew = lo < 0 ? 'W' : 'E'; return `https://opentopography.s3.sdsc.edu/raster/COP30/COP30_hh/Copernicus_DSM_10_${ns}${String(Math.abs(la)).padStart(2, '0')}_00_${ew}${String(Math.abs(lo)).padStart(3, '0')}_00_DEM.tif`; };
   const copTif = new Map();
   const copOpen = url => { if (!copTif.has(url)) { const p = GeoTIFF.fromUrl(url, { allowFullFile: false }).then(t => t.getImage().then(im => ({ t, im }))); copTif.set(url, p); p.catch(() => copTif.delete(url)); } return copTif.get(url); };
-  G.fromCop30 = async (z, tx0, ty0, tx1, ty1, onProg, maxCells = 7.5e6) => {
+  G.fromCop30 = async (z, tx0, ty0, tx1, ty1, onProg, maxCells = 7.5e6, mbox = null) => {
     if (!window.GeoTIFF) await S.need('geotiff.js');
-    const rz = G.tileRes(z), mx0 = -Math.PI * R + tx0 * 256 * rz, mx1 = -Math.PI * R + (tx1 + 1) * 256 * rz, my1 = Math.PI * R - ty0 * 256 * rz, my0 = Math.PI * R - (ty1 + 1) * 256 * rz;
+    const rz = G.tileRes(z);
+    let mx0 = -Math.PI * R + tx0 * 256 * rz, mx1 = -Math.PI * R + (tx1 + 1) * 256 * rz, my1 = Math.PI * R - ty0 * 256 * rz, my0 = Math.PI * R - (ty1 + 1) * 256 * rz;
+    if (mbox) [mx0, my0, mx1, my1] = mbox; // recorte exacto (metros Mercator)
     const [la0, lo0] = S.merc.toLL(mx0, my0), [la1, lo1] = S.merc.toLL(mx1, my1), cl = Math.cos((la0 + la1) / 2 * Math.PI / 180);
     let res = 30 / cl; const cells = ((mx1 - mx0) / res) * ((my1 - my0) / res); if (cells > maxCells) res *= Math.sqrt(cells / maxCells);
     const nx = Math.round((mx1 - mx0) / res), ny = Math.round((my1 - my0) / res); res = (mx1 - mx0) / nx;
