@@ -9,13 +9,14 @@
   const LAYERS = {
     wind: { name: 'Viento', unit: 'm/s', key: 'S', dom: [0, 25], stops: [[0, '#6271b7'], [1.5, '#3c64b0'], [3, '#3d91c2'], [5, '#4aad97'], [7, '#5fb655'], [9, '#9cba3c'], [11, '#d0b434'], [13, '#e48c35'], [16, '#da5338'], [20, '#a83a6e'], [25, '#7c3a9e']] },
     rain: { name: 'Lluvia', unit: 'mm/h', key: 'P', dom: [0, 20], stops: [[0, '#5d6f8c'], [0.1, '#5a8fc9'], [0.5, '#3fb0c9'], [1, '#33b88d'], [2, '#5cc148'], [4, '#e2d23b'], [7, '#ef8b2c'], [10, '#df453a'], [15, '#b8329a'], [20, '#7a2fa8']] },
+    acc: { name: 'Lluvia 24 h', unit: 'mm', key: 'A', dom: [0, 60], stops: [[0, '#5d6f8c'], [0.5, '#5a8fc9'], [2, '#3fb0c9'], [5, '#33b88d'], [10, '#5cc148'], [20, '#e2d23b'], [30, '#ef8b2c'], [40, '#df453a'], [50, '#b8329a'], [60, '#7a2fa8']] },
     temp: { name: 'Temperatura', unit: '°C', key: 'T', dom: [-25, 40], stops: [[-25, '#9b6fcf'], [-15, '#6b62c8'], [-5, '#4b83cc'], [0, '#4fa8d8'], [5, '#58c2b0'], [10, '#7fc75e'], [15, '#cfd04a'], [20, '#f1ab3c'], [25, '#ea6e39'], [30, '#cc3a46'], [40, '#8a1f4a']] }
   };
   const MODELS = [['best_match', 'Mejor combinación'], ['ecmwf_ifs025', 'ECMWF IFS'], ['gfs_seamless', 'GFS (NOAA)'], ['icon_seamless', 'ICON (DWD)']];
   const WUNITS = [['m/s', 1], ['km/h', 3.6], ['kt', 1.943844]];
   const DIRS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSO', 'SO', 'OSO', 'O', 'ONO', 'NO', 'NNO'];
-  const ST = { layer: 'wind', model: 'best_match', t: 0, playing: false, opacity: 0.62, parts: true, wu: 0, data: null, busy: false };
-  let map, pane, fcv, pcv, fctx, pctx, view = null, raf = 0, parts = [], lastField = 0, ui = null, fetchTimer = 0, playLast = 0, clickH = null;
+  const ST = { layer: 'wind', model: 'best_match', t: 0, playing: false, opacity: 0.72, parts: true, wu: 0, data: null, busy: false, local: true, rng: null, drops: true };
+  let map, pane, fcv, pcv, dcv, fctx, pctx, dctx, view = null, raf = 0, parts = [], drops = [], DPR = 1, lastField = 0, ui = null, fetchTimer = 0, playLast = 0, clickH = null;
 
   /* ---------- color ---------- */
   const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -83,44 +84,71 @@
   function ensureCanvas() {
     if (pane) return;
     pane = map.createPane('wxPane'); pane.style.zIndex = 390; pane.style.pointerEvents = 'none';
-    fcv = document.createElement('canvas'); pcv = document.createElement('canvas');
-    [fcv, pcv].forEach(c => { c.style.position = 'absolute'; c.style.left = '0'; c.style.top = '0'; pane.appendChild(c); });
-    fctx = fcv.getContext('2d'); pctx = pcv.getContext('2d');
+    fcv = document.createElement('canvas'); pcv = document.createElement('canvas'); dcv = document.createElement('canvas');
+    [fcv, pcv, dcv].forEach(c => { c.style.position = 'absolute'; c.style.left = '0'; c.style.top = '0'; pane.appendChild(c); });
+    fctx = fcv.getContext('2d'); pctx = pcv.getContext('2d'); dctx = dcv.getContext('2d');
   }
   function place() {
     const sz = map.getSize(), tl = map.containerPointToLayerPoint([0, 0]);
-    [fcv, pcv].forEach(c => { if (c.width !== sz.x || c.height !== sz.y) { c.width = sz.x; c.height = sz.y; } c.style.width = sz.x + 'px'; c.style.height = sz.y + 'px'; L.DomUtil.setPosition(c, tl); });
+    DPR = Math.min(2, window.devicePixelRatio || 1); // líneas nítidas en pantallas de alta densidad
+    [fcv, pcv, dcv].forEach(c => { const w = Math.round(sz.x * DPR), h = Math.round(sz.y * DPR); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } c.style.width = sz.x + 'px'; c.style.height = sz.y + 'px'; L.DomUtil.setPosition(c, tl); });
+    [fctx, pctx, dctx].forEach(x => x.setTransform(DPR, 0, 0, DPR, 0, 0));
     const step = 6, gw = Math.ceil(sz.x / step) + 1, gh = Math.ceil(sz.y / step) + 1, lat = new Float32Array(gw * gh), lon = new Float32Array(gw * gh);
     for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { const ll = map.containerPointToLatLng([x * step, y * step]); lat[y * gw + x] = ll.lat; let lo = ll.lng; const d = ST.data; if (d) { while (lo < d.w - 180) lo += 360; while (lo > d.w + 180) lo -= 360; } lon[y * gw + x] = lo; }
-    view = { W: sz.x, H: sz.y, step, gw, gh, lat, lon, u: new Float32Array(gw * gh), v: new Float32Array(gw * gh), img: new ImageData(gw, gh), off: document.createElement('canvas') };
+    view = { W: sz.x, H: sz.y, step, gw, gh, lat, lon, u: new Float32Array(gw * gh), v: new Float32Array(gw * gh), val: new Float32Array(gw * gh), rain: new Float32Array(gw * gh), sp: new Float32Array(gw * gh), img: new ImageData(gw, gh), off: document.createElement('canvas') };
     view.off.width = gw; view.off.height = gh;
   }
+  // lluvia acumulada en las 24 h siguientes a la hora elegida (en cada nodo de la grilla)
+  function accArr() {
+    const d = ST.data, t0 = Math.floor(ST.t), key = t0 + '|' + d.at; if (d._accKey === key) return d._acc;
+    const np = d.N * d.N, A = new Float32Array(np); for (let h = 0; h < 24; h++) { const P = d.P[Math.min(d.P.length - 1, t0 + h)]; for (let p = 0; p < np; p++) A[p] += Math.max(0, P[p]); }
+    d._accKey = key; d._acc = [A]; return d._acc;
+  }
+  const qtl = (arr, n, q) => { const a = Array.from(arr.subarray(0, n)).filter(Number.isFinite).sort((x, y) => x - y); return a.length ? a[Math.min(a.length - 1, Math.floor(q * (a.length - 1)))] : 0; };
   function drawField() {
     if (!ST.data || !view) return;
-    const d = ST.data, L = LAYERS[ST.layer], lt = lut(ST.layer), arr = d[L.key], [a, b] = L.dom, px = view.img.data, n = view.gw * view.gh;
-    const k = 0.15 * Math.max(1, view.W / 1400 + 0.4);
+    const d = ST.data, L = LAYERS[ST.layer], lt = lut(ST.layer), px = view.img.data, n = view.gw * view.gh, isAcc = ST.layer === 'acc', isRain = ST.layer === 'rain' || isAcc;
+    const arr = isAcc ? accArr() : d[L.key], tt = isAcc ? 0 : ST.t;
     for (let i = 0; i < n; i++) {
-      const la = view.lat[i], lo = view.lon[i];
-      let val = sample(arr, ST.t, la, lo);
-      if (ST.layer === 'rain') val = Math.sqrt(Math.max(val, 0) / 20) * 20; // escala más sensible para lluvias débiles
-      const c = S.clamp(Math.round((val - a) / (b - a) * 255), 0, 255) * 3;
-      px[i * 4] = lt[c]; px[i * 4 + 1] = lt[c + 1]; px[i * 4 + 2] = lt[c + 2]; px[i * 4 + 3] = 255;
-      view.u[i] = sample(d.U, ST.t, la, lo) * k; view.v[i] = -sample(d.V, ST.t, la, lo) * k;
+      const la = view.lat[i], lo = view.lon[i], u = sample(d.U, ST.t, la, lo), v = sample(d.V, ST.t, la, lo);
+      view.val[i] = sample(arr, tt, la, lo); view.rain[i] = Math.max(0, sample(d.P, ST.t, la, lo)); view.u[i] = u; view.v[i] = v; view.sp[i] = Math.hypot(u, v);
     }
+    // escala local: la paleta completa se reparte en el rango que hay en pantalla, así se notan las diferencias (en la sierra el viento es suave)
+    let [lo, hi] = L.dom;
+    if (ST.local) {
+      if (isRain) { lo = 0; hi = Math.max(isAcc ? 4 : 1, qtl(view.val, n, 0.99) * 1.1); }
+      else { lo = qtl(view.val, n, 0.02); hi = qtl(view.val, n, 0.98); const minSpan = ST.layer === 'wind' ? 3 : 6, c = (lo + hi) / 2; if (hi - lo < minSpan) { lo = c - minSpan / 2; hi = c + minSpan / 2; } if (ST.layer === 'wind') lo = Math.max(0, lo); }
+    }
+    ST.rng = [lo, hi];
+    const thr = isAcc ? 0.3 : 0.05;
+    for (let i = 0; i < n; i++) {
+      const val = view.val[i]; let f = (val - lo) / (hi - lo || 1); if (isRain) f = Math.sqrt(Math.max(0, f));
+      const c = S.clamp(Math.round(f * 255), 0, 255) * 3;
+      px[i * 4] = lt[c]; px[i * 4 + 1] = lt[c + 1]; px[i * 4 + 2] = lt[c + 2];
+      px[i * 4 + 3] = isRain ? Math.round(255 * S.clamp((val - thr) / (thr * 4), 0, 1)) : 255; // sin lluvia = transparente (se ve el mapa); con lluvia, color intenso
+    }
+    // velocidad de las partículas en pantalla: proporcional al viento y normalizada para que se vea a cualquier escala
+    const p90 = Math.max(0.6, qtl(view.sp, n, 0.9)), k = 2.4 / p90;
+    for (let i = 0; i < n; i++) { view.u[i] *= k; view.v[i] *= -k; }
     view.off.getContext('2d').putImageData(view.img, 0, 0);
-    fctx.clearRect(0, 0, view.W, view.H); fctx.globalAlpha = ST.opacity; fctx.imageSmoothingEnabled = true; fctx.imageSmoothingQuality = 'high';
+    fctx.clearRect(0, 0, view.W, view.H); fctx.globalAlpha = isRain ? Math.min(1, ST.opacity + 0.15) : ST.opacity; fctx.imageSmoothingEnabled = true; fctx.imageSmoothingQuality = 'high';
     const pxPerDeg = view.W / Math.max(1e-6, map.getBounds().getEast() - map.getBounds().getWest()), cellPx = pxPerDeg * Math.min(d.dlat, d.dlon);
     fctx.filter = `blur(${S.clamp(cellPx * 0.18, 2, 26).toFixed(1)}px)`; // suaviza como Windy
     fctx.drawImage(view.off, 0, 0, view.gw * view.step, view.gh * view.step); fctx.filter = 'none'; fctx.globalAlpha = 1;
+    if (ui) legend();
     updateBubble();
   }
   const vec = (x, y) => { const i = Math.round(y / view.step) * view.gw + Math.round(x / view.step); return [view.u[i] || 0, view.v[i] || 0]; };
-  function seed(p) { p.x = Math.random() * view.W; p.y = Math.random() * view.H; p.age = 0; p.max = 40 + Math.random() * 70; return p; }
+  const at = (arr, x, y) => arr[Math.round(y / view.step) * view.gw + Math.round(x / view.step)] || 0;
+  function seed(p) { p.x = Math.random() * view.W; p.y = Math.random() * view.H; p.age = 0; p.max = 60 + Math.random() * 90; return p; }
+  // gotas: aparecen donde llueve, más densas cuanto más fuerte es la lluvia, y caen inclinadas por el viento
+  function seedDrop(q) { for (let k = 0; k < 6; k++) { const x = Math.random() * view.W, y = Math.random() * view.H, r = at(view.rain, x, y); if (r > 0.03 && Math.random() < Math.min(1, 0.25 + r / 1.5)) { q.x = x; q.y = y; q.age = 0; q.max = 14 + Math.random() * 16; q.r = r; return q; } } q.age = 1e9; return q; }
   function reset() {
     cancelAnimationFrame(raf); if (!W.active) return;
     place(); drawField();
-    const n = S.clamp(Math.round(view.W * view.H / 1100), 500, 3600); parts = Array.from({ length: n }, () => seed({}));
-    pctx.clearRect(0, 0, view.W, view.H);
+    const n = S.clamp(Math.round(view.W * view.H / 650), 800, 5000); parts = Array.from({ length: n }, () => seed({}));
+    drops = Array.from({ length: S.clamp(Math.round(view.W * view.H / 700), 600, 4000) }, () => seedDrop({}));
+    pctx.clearRect(0, 0, view.W, view.H); dctx.clearRect(0, 0, view.W, view.H);
     if (ST.parts && !matchMedia('(prefers-reduced-motion: reduce)').matches) raf = requestAnimationFrame(frame);
   }
   function frame(ts) {
@@ -130,14 +158,29 @@
       ST.t += dt / 450; const nt = ST.data.times.length - 1; if (ST.t > nt) ST.t = 0;
       if (ts - lastField > 110) { lastField = ts; drawField(); syncSlider(); }
     } else playLast = 0;
-    pctx.globalCompositeOperation = 'destination-in'; pctx.fillStyle = 'rgba(0,0,0,0.9)'; pctx.fillRect(0, 0, view.W, view.H);
-    pctx.globalCompositeOperation = 'source-over'; pctx.strokeStyle = ST.layer === 'temp' ? 'rgba(30,20,25,0.55)' : 'rgba(255,255,255,0.9)'; pctx.lineWidth = 1.35; pctx.beginPath();
+    // estelas largas (como Windy): el lienzo se desvanece poco a poco
+    pctx.globalCompositeOperation = 'destination-in'; pctx.fillStyle = 'rgba(0,0,0,0.94)'; pctx.fillRect(0, 0, view.W, view.H);
+    pctx.globalCompositeOperation = 'source-over'; pctx.lineCap = 'round';
+    const dark = ST.layer === 'temp', groups = [[], [], []];
     for (const p of parts) {
-      const [u, v] = vec(p.x, p.y), nx = p.x + u, ny = p.y + v;
-      if (++p.age > p.max || nx < 0 || ny < 0 || nx > view.W || ny > view.H || (Math.abs(u) + Math.abs(v)) < 0.02) { seed(p); continue; }
-      pctx.moveTo(p.x, p.y); pctx.lineTo(nx, ny); p.x = nx; p.y = ny;
+      const u = at(view.u, p.x, p.y), v = at(view.v, p.x, p.y), nx = p.x + u, ny = p.y + v;
+      if (++p.age > p.max || nx < 0 || ny < 0 || nx > view.W || ny > view.H || (Math.abs(u) + Math.abs(v)) < 0.03) { seed(p); continue; }
+      const sp = Math.hypot(u, v); groups[sp < 1.4 ? 0 : sp < 2.8 ? 1 : 2].push(p.x, p.y, nx, ny); p.x = nx; p.y = ny;
     }
-    pctx.stroke();
+    const styles = dark ? [['rgba(25,15,20,0.45)', 1.2], ['rgba(25,15,20,0.6)', 1.6], ['rgba(25,15,20,0.75)', 2.1]] : [['rgba(255,255,255,0.62)', 1.2], ['rgba(255,255,255,0.85)', 1.7], ['rgba(255,255,255,1)', 2.3]];
+    groups.forEach((g, gi) => { if (!g.length) return; pctx.strokeStyle = styles[gi][0]; pctx.lineWidth = styles[gi][1]; pctx.beginPath(); for (let i = 0; i < g.length; i += 4) { pctx.moveTo(g[i], g[i + 1]); pctx.lineTo(g[i + 2], g[i + 3]); } pctx.stroke(); });
+    // lluvia animada
+    dctx.clearRect(0, 0, view.W, view.H);
+    if (ST.drops && (ST.layer === 'rain' || ST.layer === 'acc' || ST.layer === 'wind')) {
+      dctx.lineCap = 'round'; dctx.strokeStyle = ST.layer === 'wind' ? 'rgba(170,215,255,0.8)' : 'rgba(235,245,255,0.92)'; dctx.lineWidth = 1.3; dctx.beginPath();
+      for (const q of drops) {
+        if (++q.age > q.max) { seedDrop(q); continue; }
+        const wu = at(view.u, q.x, q.y) * 0.9, fall = 6 + Math.min(6, q.r * 2), len = 5 + Math.min(9, q.r * 3);
+        const m = Math.hypot(wu, fall); dctx.moveTo(q.x, q.y); dctx.lineTo(q.x - wu / m * len, q.y - fall / m * len); q.x += wu; q.y += fall;
+        if (q.y > view.H) q.age = 1e9;
+      }
+      dctx.stroke();
+    }
     raf = requestAnimationFrame(frame);
   }
 
@@ -154,7 +197,9 @@
         <div class="wxl" id="wxLay">${Object.entries(LAYERS).map(([k, l]) => `<button data-l="${k}" class="${k === ST.layer ? 'on' : ''}">${l.name}</button>`).join('')}</div>
         <label class="wxr"><span>Modelo</span><select id="wxMod">${MODELS.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
         <label class="wxr"><span>Opacidad</span><input type="range" id="wxOp" min="0.2" max="0.95" step="0.05" value="${ST.opacity}"></label>
-        <label class="wxr"><span>Partículas</span><input type="checkbox" id="wxPa" checked></label>
+        <label class="wxr"><span>Partículas de viento</span><input type="checkbox" id="wxPa" checked></label>
+        <label class="wxr"><span>Gotas de lluvia</span><input type="checkbox" id="wxDr" checked></label>
+        <label class="wxr" title="Local: la paleta de colores se ajusta a los valores que hay en pantalla (resalta las diferencias). Global: escala fija como Windy."><span>Escala de color</span><select id="wxSc"><option value="1">Local (resalta)</option><option value="0">Global fija</option></select></label>
         <div class="wxs" id="wxStat">—</div>
       </div>
       <div class="wxleg" id="wxLeg"></div>
@@ -162,23 +207,33 @@
     wrap.appendChild(ui);
     ['click', 'dblclick', 'wheel', 'mousedown', 'touchstart', 'pointerdown'].forEach(ev => ui.querySelectorAll('.wxp,.wxt,.wxleg').forEach(n => L.DomEvent.on(n, ev, L.DomEvent.stopPropagation)));
     $('wxX').onclick = () => { W.userClosed = true; W.toggle(false); };
-    $('wxLay').onclick = e => { const b = e.target.closest('button'); if (!b) return; ST.layer = b.dataset.l; [...$('wxLay').children].forEach(x => x.classList.toggle('on', x === b)); legend(); drawField(); };
+    $('wxLay').onclick = e => { const b = e.target.closest('button'); if (!b) return; ST.layer = b.dataset.l; [...$('wxLay').children].forEach(x => x.classList.toggle('on', x === b)); drawField(); if (ST.layer === 'rain') rainHint(); };
     $('wxMod').onchange = e => { ST.model = e.target.value; fetchData(); };
     $('wxOp').oninput = e => { ST.opacity = +e.target.value; drawField(); };
     $('wxPa').onchange = e => { ST.parts = e.target.checked; reset(); };
+    $('wxDr').onchange = e => { ST.drops = e.target.checked; };
+    $('wxSc').onchange = e => { ST.local = e.target.value === '1'; drawField(); };
     $('wxPlay').onclick = () => { ST.playing = !ST.playing; $('wxPlay').textContent = ST.playing ? '❚❚' : '▶'; if (ST.playing && !ST.parts) { ST.parts = true; $('wxPa').checked = true; reset(); } };
     $('wxSl').oninput = e => { ST.t = +e.target.value; drawField(); };
     $('wxLeg').onclick = () => { if (ST.layer !== 'wind') return; ST.wu = (ST.wu + 1) % WUNITS.length; legend(); updateBubble(); };
     legend();
   }
+  const nice = (lo, hi, n) => { const span = hi - lo || 1, st0 = span / n, mg = Math.pow(10, Math.floor(Math.log10(st0))), st = [1, 2, 2.5, 5, 10].map(x => x * mg).find(x => x >= st0) || 10 * mg, out = []; for (let v = Math.ceil(lo / st) * st; v <= hi + 1e-9; v += st) out.push(+v.toFixed(6)); return out; };
   function legend() {
-    const L = LAYERS[ST.layer], [a, b] = L.dom; let ticks, unit = L.unit, f = 1;
-    if (ST.layer === 'wind') { [unit, f] = WUNITS[ST.wu]; ticks = [0, 5, 10, 15, 20, 25]; }
-    else if (ST.layer === 'rain') ticks = [0, 1, 2, 5, 10, 20]; else ticks = [-20, -10, 0, 10, 20, 30, 40];
-    const pos = v => ST.layer === 'rain' ? Math.sqrt(v / 20) * 100 : (v - a) / (b - a) * 100;
+    const L = LAYERS[ST.layer], [a, b] = ST.rng || L.dom, isRain = ST.layer === 'rain' || ST.layer === 'acc'; let unit = L.unit, f = 1;
+    if (ST.layer === 'wind') [unit, f] = WUNITS[ST.wu];
+    const ticks = isRain ? nice(0, b, 4).filter(v => v <= b) : nice(a, b, 5);
+    const pos = v => isRain ? Math.sqrt(S.clamp(v / (b || 1), 0, 1)) * 100 : S.clamp((v - a) / (b - a || 1), 0, 1) * 100;
     const grad = Array.from({ length: 24 }, (_, i) => { const t = i / 23, lt = lut(ST.layer), c = Math.round(t * 255) * 3; return `rgb(${lt[c]},${lt[c + 1]},${lt[c + 2]}) ${(t * 100).toFixed(1)}%`; }).join(',');
-    $('wxLeg').innerHTML = `<span class="u">${unit}</span><div class="g" style="background:linear-gradient(90deg,${grad})">${ticks.map(v => `<i style="left:${pos(v)}%">${Math.round(v * f)}</i>`).join('')}</div>`;
-    $('wxLeg').title = ST.layer === 'wind' ? 'Clic para cambiar la unidad' : '';
+    const fm = v => { const x = v * f; return Math.abs(x) < 10 && x % 1 ? x.toFixed(1) : Math.round(x); };
+    $('wxLeg').innerHTML = `<span class="u">${unit}</span><div class="g" style="background:linear-gradient(90deg,${grad})">${ticks.map(v => `<i style="left:${pos(v)}%">${fm(v)}</i>`).join('')}</div>`;
+    $('wxLeg').title = (ST.local ? 'Escala local: colores ajustados al rango en pantalla. ' : 'Escala global fija. ') + (ST.layer === 'wind' ? 'Clic para cambiar la unidad.' : '');
+  }
+  // si en la hora elegida no llueve en pantalla, avisa cuándo llueve en los próximos días
+  function rainHint() {
+    const d = ST.data; if (!d || !view) return; const n = view.gw * view.gh; let mx = 0; for (let i = 0; i < n; i++) mx = Math.max(mx, view.rain[i]); if (mx > 0.1) return;
+    let best = -1, bv = 0; for (let t = Math.ceil(ST.t); t < d.times.length; t++) { let m = 0; const P = d.P[t]; for (let p = 0; p < P.length; p++) m = Math.max(m, P[p]); if (m > bv + 0.05) { bv = m; best = t; } if (bv > 1) break; }
+    if (best >= 0 && bv > 0.1) S.toast(`Ahora no llueve en esta zona. La próxima lluvia del pronóstico: ${fmtT(d.times[best])} (hasta ${S.fmt(bv, 1)} mm/h). Mueve la línea de tiempo o pulsa ▶. También puedes ver «Lluvia 24 h».`, 'info', 9000);
   }
   function buildTimeline() {
     const d = ST.data; if (!d || !ui) return;
@@ -200,9 +255,9 @@
     let lo = lng; while (lo < d.w - 180) lo += 360; while (lo > d.w + 180) lo -= 360;
     const u = sample(d.U, ST.t, lat, lo), v = sample(d.V, ST.t, lat, lo), sp = Math.hypot(u, v), dir = (Math.atan2(-u, -v) * 180 / Math.PI + 360) % 360;
     const p = Math.max(0, sample(d.P, ST.t, lat, lo)), t = sample(d.T, ST.t, lat, lo), when = new Date(Math.round((d.times[0].getTime() + ST.t * 3.6e6) / 3.6e6) * 3.6e6);
-    L.popup({ className: 'wxpop', maxWidth: 260 }).setLatLng(e.latlng).setContent(`<b>${fmtT(when)}</b><br>Viento: <b>${S.fmt(sp, 1)} m/s</b> (${S.fmt(sp * 3.6, 0)} km/h) del ${DIRS[Math.round(dir / 22.5) % 16]}<br>Lluvia: <b>${S.fmt(p, 1)} mm/h</b><br>Temperatura: <b>${S.fmt(t, 1)} °C</b><br><span style="color:#888;font-size:11px">${MODELS.find(m => m[0] === d.model)[1]} vía Open-Meteo · interpolado</span>`).openOn(map);
+    L.popup({ className: 'wxpop', maxWidth: 260 }).setLatLng(e.latlng).setContent(`<b>${fmtT(when)}</b><br>Viento: <b>${S.fmt(sp, 1)} m/s</b> (${S.fmt(sp * 3.6, 0)} km/h) del ${DIRS[Math.round(dir / 22.5) % 16]}<br>Lluvia: <b>${S.fmt(p, 1)} mm/h</b> · próximas 24 h: <b>${S.fmt(sample(accArr(), 0, lat, lo), 1)} mm</b><br>Temperatura: <b>${S.fmt(t, 1)} °C</b><br><span style="color:#888;font-size:11px">${MODELS.find(m => m[0] === d.model)[1]} vía Open-Meteo · interpolado</span>`).openOn(map);
   }
-  const onMoveStart = () => { cancelAnimationFrame(raf); if (pctx && view) pctx.clearRect(0, 0, view.W, view.H); };
+  const onMoveStart = () => { cancelAnimationFrame(raf); if (pctx && view) { pctx.clearRect(0, 0, view.W, view.H); dctx.clearRect(0, 0, view.W, view.H); } };
   const onZoomStart = () => { if (fcv) fcv.style.opacity = 0; onMoveStart(); };
   const onMoveEnd = () => {
     if (!W.active) return; if (fcv) fcv.style.opacity = 1;
