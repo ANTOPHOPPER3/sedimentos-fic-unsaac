@@ -20,7 +20,7 @@
   const MODELS = [['best_match', 'Mejor combinación'], ['ecmwf_ifs025', 'ECMWF IFS'], ['gfs_seamless', 'GFS (NOAA)'], ['icon_seamless', 'ICON (DWD)']];
   const WUNITS = [['m/s', 1], ['km/h', 3.6], ['kt', 1.943844]];
   const DIRS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSO', 'SO', 'OSO', 'O', 'ONO', 'NO', 'NNO'];
-  const ST = { layer: 'wind', model: 'best_match', t: 0, playing: false, opacity: 0.72, parts: true, wu: 0, data: null, busy: false, local: true, rng: null, drops: true };
+  const ST = { layer: 'wind', model: 'best_match', t: 0, playing: false, opacity: 0.55, parts: true, wu: 0, data: null, busy: false, local: true, rng: null, drops: true };
   let map, pane, fcv, pcv, dcv, fctx, pctx, dctx, view = null, raf = 0, parts = [], drops = [], DPR = 1, lastField = 0, ui = null, fetchTimer = 0, playLast = 0, clickH = null;
 
   /* ---------- color ---------- */
