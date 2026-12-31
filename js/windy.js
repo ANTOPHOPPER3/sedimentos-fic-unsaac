@@ -171,13 +171,14 @@
       const val = view.val[i]; let f = (val - lo) / (hi - lo || 1);
       const c = S.clamp(Math.round(f * 255), 0, 255) * 3;
       px[i * 4] = lt[c]; px[i * 4 + 1] = lt[c + 1]; px[i * 4 + 2] = lt[c + 2];
-      px[i * 4 + 3] = isRain ? (val < thr || (!isAcc && view.pf[i] === 0) ? 0 : Math.round(255 * (0.3 + 0.65 * S.clamp((val - thr) / (full - thr), 0, 1) ** 0.7) * (isAcc ? 1 : view.pf[i]))) : isCloud ? Math.round(255 * S.clamp(val / 100, 0, 1) ** 0.8) : 255; // sin lluvia = transparente (se ve el mapa); con lluvia, color intenso
+      px[i * 4 + 3] = isRain ? (val < thr || (!isAcc && view.pf[i] === 0) ? 0 : Math.round(255 * (0.62 + 0.38 * S.clamp((val - thr) / (full - thr), 0, 1) ** 0.7) * (isAcc ? 1 : 0.75 + 0.25 * view.pf[i]))) : isCloud ? Math.round(255 * S.clamp(val / 100, 0, 1) ** 0.8) : 255; // sin lluvia = transparente (se ve el mapa); con lluvia, color intenso
     }
     // velocidad de las partículas en pantalla: proporcional al viento y normalizada para que se vea a cualquier escala
     // velocidad física: 0.4 px por cuadro por cada m/s (2 m/s se ve lento, 10 m/s rápido), con tope para vientos muy fuertes
     for (let i = 0; i < n; i++) { const sp = view.sp[i], f = sp > 0.2 ? Math.min(Math.max(0.4 * sp, 0.35), 5) / sp : 0; /* con calma, deriva lenta pero visible */ view.u[i] *= f; view.v[i] *= -f; }
+    view.wet = null;
     view.off.getContext('2d').putImageData(view.img, 0, 0);
-    fctx.clearRect(0, 0, view.W, view.H); fctx.globalAlpha = ST.opacity; fctx.imageSmoothingEnabled = true; fctx.imageSmoothingQuality = 'high';
+    fctx.clearRect(0, 0, view.W, view.H); fctx.globalAlpha = isRain ? Math.min(1, ST.opacity + 0.25) : ST.opacity; fctx.imageSmoothingEnabled = true; fctx.imageSmoothingQuality = 'high';
     const pxPerDeg = view.W / Math.max(1e-6, map.getBounds().getEast() - map.getBounds().getWest()), cellPx = pxPerDeg * Math.min(d.dlat, d.dlon);
     fctx.filter = `blur(${S.clamp(cellPx * (isRain ? 0.1 : 0.18), 2, isRain ? 12 : 26).toFixed(1)}px)`; // suaviza como Windy
     fctx.drawImage(view.off, 0, 0, view.gw * view.step, view.gh * view.step); fctx.filter = 'none'; fctx.globalAlpha = 1;
@@ -189,12 +190,13 @@
   function seed(p) { p.x = Math.random() * view.W; p.y = Math.random() * view.H; p.age = 0; p.max = 60 + Math.random() * 90; return p; }
   // gotas: aparecen donde llueve, más densas cuanto más fuerte es la lluvia, y caen inclinadas por el viento
   const RAIN_MIN = 0.5; // mm/h: gotas sólo con lluvia que se nota
-  function seedDrop(q) { for (let k = 0; k < 6; k++) { const x = Math.random() * view.W, y = Math.random() * view.H, r = at(view.rain, x, y); if (r >= RAIN_MIN && Math.random() < Math.min(0.9, r / 8) * (at(view.pf, x, y) || 1)) { q.x = x; q.y = y; q.age = 0; q.max = 14 + Math.random() * 16; q.r = r; return q; } } q.age = 1e9; return q; }
+  function rainCells() { const L = []; for (let i = 0; i < view.rain.length; i++) if (view.rain[i] >= RAIN_MIN) L.push(i); view.wet = L; return L; }
+  function seedDrop(q) { const L = view.wet || rainCells(); if (!L.length) { q.age = 1e9; return q; } for (let k = 0; k < 6; k++) { const ci = L[(Math.random() * L.length) | 0], x = (ci % view.gw + Math.random() - 0.5) * view.step, y = (((ci / view.gw) | 0) + Math.random() - 0.5) * view.step, r = at(view.rain, x, y); if (r >= RAIN_MIN && Math.random() < Math.min(1, 0.45 + r / 6)) { q.x = x; q.y = y; q.age = 0; q.max = 14 + Math.random() * 16; q.r = r; return q; } } q.age = 1e9; return q; }
   function reset() {
     cancelAnimationFrame(raf); if (!W.active) return;
     place(); drawField();
     const n = S.clamp(Math.round(view.W * view.H / 1600), 400, 2200); parts = Array.from({ length: n }, () => seed({}));
-    drops = Array.from({ length: S.clamp(Math.round(view.W * view.H / 6000), 80, 450) }, () => seedDrop({}));
+    const wetF = rainCells().length / (view.rain.length || 1); drops = Array.from({ length: Math.round(S.clamp(view.W * view.H / 1400 * wetF, wetF > 0 ? 40 : 0, 900)) }, () => seedDrop({}));
     pctx.clearRect(0, 0, view.W, view.H); dctx.clearRect(0, 0, view.W, view.H);
     if (ST.parts || ST.drops) raf = requestAnimationFrame(frame);
   }
@@ -219,7 +221,7 @@
     // lluvia animada
     dctx.clearRect(0, 0, view.W, view.H);
     if (ST.drops && (ST.layer === 'rain' || ST.layer === 'wind' || LAYERS[ST.layer].key === 'A')) {
-      dctx.lineCap = 'round'; dctx.strokeStyle = 'rgba(205,228,255,0.45)'; dctx.lineWidth = 1; dctx.beginPath();
+      dctx.lineCap = 'round'; dctx.strokeStyle = 'rgba(70,165,255,0.9)'; dctx.lineWidth = 1.4; dctx.beginPath();
       for (const q of drops) {
         if (++q.age > q.max) { seedDrop(q); continue; }
         const wu = at(view.u, q.x, q.y) * 0.9, fall = 5 + Math.min(5, q.r), len = 5 + Math.min(7, q.r * 1.5);
@@ -244,8 +246,8 @@
         <div class="wxl" id="wxLay">${Object.entries(LAYERS).map(([k, l]) => `<button data-l="${k}" class="${k === ST.layer ? 'on' : ''}">${l.name}</button>`).join('')}</div>
         <label class="wxr"><span>Modelo</span><select id="wxMod">${MODELS.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
         <label class="wxr"><span>Opacidad</span><input type="range" id="wxOp" min="0.2" max="0.95" step="0.05" value="${ST.opacity}"></label>
-        <label class="wxr"><span>Partículas de viento</span><input type="checkbox" id="wxPa" checked></label>
-        <label class="wxr"><span>Gotas de lluvia</span><input type="checkbox" id="wxDr" checked></label>
+        <label class="wxr"><span>Viento <i style="display:inline-block;width:18px;height:2px;background:#fff;vertical-align:middle;margin-left:4px;border-radius:2px;box-shadow:0 0 0 1px #0003"></i> estelas blancas</span><input type="checkbox" id="wxPa" checked></label>
+        <label class="wxr"><span>Lluvia <i style="display:inline-block;width:2px;height:12px;background:#46a5ff;vertical-align:middle;margin:0 4px;transform:rotate(12deg)"></i> gotas azules</span><input type="checkbox" id="wxDr" checked></label>
         <label class="wxr" title="Local: la paleta de colores se ajusta a los valores que hay en pantalla (resalta las diferencias). Global: escala fija como Windy."><span>Escala de color</span><select id="wxSc"><option value="1">Local (resalta)</option><option value="0">Global fija</option></select></label>
         <div class="wxs" id="wxStat">—</div>
       </div>
