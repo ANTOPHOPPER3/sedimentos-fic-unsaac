@@ -8,7 +8,7 @@
   const $ = S.$;
   const LAYERS = {
     wind: { name: 'Viento', unit: 'm/s', key: 'S', dom: [0, 25], stops: [[0, '#6271b7'], [1.5, '#3c64b0'], [3, '#3d91c2'], [5, '#4aad97'], [7, '#5fb655'], [9, '#9cba3c'], [11, '#d0b434'], [13, '#e48c35'], [16, '#da5338'], [20, '#a83a6e'], [25, '#7c3a9e']] },
-    rain: { name: 'Lluvia', unit: 'mm/h', key: 'P', dom: [0, 20], stops: [[0, '#5d6f8c'], [0.1, '#5a8fc9'], [0.5, '#3fb0c9'], [1, '#33b88d'], [2, '#5cc148'], [4, '#e2d23b'], [7, '#ef8b2c'], [10, '#df453a'], [15, '#b8329a'], [20, '#7a2fa8']] },
+    rain: { name: 'Lluvia', unit: 'mm/h', key: 'P', dom: [0, 12], stops: [[0, '#8fc8ff'], [0.5, '#8fc8ff'], [1.5, '#4d9dff'], [2.5, '#2b66e8'], [5, '#3a2fd0'], [7.6, '#8a2bd6'], [10, '#d0258f'], [12, '#e0284a']] },
     gust: { name: 'Ráfagas', unit: 'm/s', key: 'G', dom: [0, 35], stops: [[0, '#6271b7'], [3, '#3d91c2'], [6, '#4aad97'], [9, '#5fb655'], [12, '#9cba3c'], [15, '#d0b434'], [18, '#e48c35'], [22, '#da5338'], [28, '#a83a6e'], [35, '#7c3a9e']] },
     cloud: { name: 'Nubosidad', unit: '%', key: 'C', dom: [0, 100], stops: [[0, '#3d4a5c'], [30, '#8a96a8'], [60, '#c9d1dc'], [100, '#ffffff']] },
     acc: { name: 'Lluvia 24 h', unit: 'mm', key: 'A', dom: [0, 60], stops: [[0, '#5d6f8c'], [0.5, '#5a8fc9'], [2, '#3fb0c9'], [5, '#33b88d'], [10, '#5cc148'], [20, '#e2d23b'], [30, '#ef8b2c'], [40, '#df453a'], [50, '#b8329a'], [60, '#7a2fa8']] },
