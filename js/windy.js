@@ -175,7 +175,7 @@
     }
     // velocidad de las partículas en pantalla: proporcional al viento y normalizada para que se vea a cualquier escala
     // velocidad física: 0.4 px por cuadro por cada m/s (2 m/s se ve lento, 10 m/s rápido), con tope para vientos muy fuertes
-    for (let i = 0; i < n; i++) { const sp = view.sp[i], f = sp > 0 ? Math.min(0.4 * sp, 5) / sp : 0; view.u[i] *= f; view.v[i] *= -f; }
+    for (let i = 0; i < n; i++) { const sp = view.sp[i], f = sp > 0.2 ? Math.min(Math.max(0.4 * sp, 0.35), 5) / sp : 0; /* con calma, deriva lenta pero visible */ view.u[i] *= f; view.v[i] *= -f; }
     view.off.getContext('2d').putImageData(view.img, 0, 0);
     fctx.clearRect(0, 0, view.W, view.H); fctx.globalAlpha = ST.opacity; fctx.imageSmoothingEnabled = true; fctx.imageSmoothingQuality = 'high';
     const pxPerDeg = view.W / Math.max(1e-6, map.getBounds().getEast() - map.getBounds().getWest()), cellPx = pxPerDeg * Math.min(d.dlat, d.dlon);
