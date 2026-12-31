@@ -144,6 +144,34 @@
     }
     box.innerHTML = res.map((r, i) => `<div data-i="${i}"><b>${S.esc(r.name)}</b><small>${S.esc(r.detail)} · ${S.esc(r.src)}</small></div>`).join('');
   }
+  // sugerencias mientras se escribe (Photon está hecho para autocompletar; Nominatim no lo permite en su política de uso)
+  const TIPO = { city: 'Ciudad', town: 'Pueblo', village: 'Pueblo', hamlet: 'Caserío', locality: 'Localidad', suburb: 'Barrio', neighbourhood: 'Barrio', river: 'Río', stream: 'Quebrada', canal: 'Canal', lake: 'Laguna', water: 'Cuerpo de agua', reservoir: 'Represa', dam: 'Presa', weir: 'Barraje', peak: 'Cerro / nevado', volcano: 'Volcán', glacier: 'Glaciar', valley: 'Valle', state: 'Región', county: 'Provincia', district: 'Distrito', university: 'Universidad', school: 'Colegio', bridge: 'Puente', road: 'Vía', primary: 'Carretera', secondary: 'Carretera', trunk: 'Carretera', residential: 'Calle', administrative: 'Límite administrativo' };
+  let sugT = 0, sugAbort = null;
+  function suggest() {
+    clearTimeout(sugT); const q = $('q').value.trim(), box = $('qRes');
+    if (q.length < 3) { box.classList.remove('on'); sItems = []; sSel = -1; return; }
+    const co = parseCoord(q);
+    if (co) { sItems = [{ name: `${co.lat.toFixed(5)}, ${co.lon.toFixed(5)}`, detail: co.guess ? 'Coordenadas UTM (zona de la vista actual)' : co.utm ? 'Coordenadas UTM' : 'Coordenadas', lat: co.lat, lon: co.lon, src: 'coordenadas', coord: true }]; sSel = 0; renderSug(q); return; }
+    sugT = setTimeout(async () => {
+      if (sugAbort) sugAbort.abort(); sugAbort = new AbortController();
+      const c = map.getCenter();
+      try {
+        const j = await (await fetch(`https://photon.komoot.io/api/?limit=8&lat=${c.lat.toFixed(3)}&lon=${c.lng.toFixed(3)}&location_bias_scale=0.3&q=${encodeURIComponent(q)}`, { signal: sugAbort.signal })).json();
+        if ($('q').value.trim() !== q) return;
+        const out = [];
+        (j.features || []).forEach(f => { const p = f.properties, r = { name: p.name || q, tipo: TIPO[p.osm_value] || '', detail: [p.district, p.city || p.county, p.state, p.country].filter((v, k, a) => v && v !== p.name && a.indexOf(v) === k).join(', '), lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], src: 'Photon' }; if (!out.some(o => Math.abs(o.lat - r.lat) < 0.003 && Math.abs(o.lon - r.lon) < 0.003)) out.push(r); });
+        const pe = r => /Per[uú]/i.test(r.detail) ? 0 : 1; out.sort((a, b) => pe(a) - pe(b));
+        sItems = out; sSel = -1;
+        if (out.length) renderSug(q); else box.classList.remove('on');
+      } catch (e) { /* abortada o sin conexión: se ignora */ }
+    }, 280);
+  }
+  function renderSug(q) {
+    const box = $('qRes'), rx = new RegExp('(' + q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').split(/\s+/).filter(Boolean).join('|') + ')', 'ig');
+    const hl = t => S.esc(t).replace(rx, '<mark>$1</mark>');
+    box.innerHTML = sItems.map((r, i) => `<div data-i="${i}" class="${i === sSel ? 'sel' : ''}"><b>${r.coord ? '📍 ' : ''}${hl(r.name)}</b><small>${r.tipo ? `<span class="stipo">${S.esc(r.tipo)}</span> ` : ''}${S.esc(r.detail)}</small></div>`).join('') + `<div class="muted" style="cursor:default;font-size:11px;padding:4px 12px">Enter: buscar en más fuentes · ↑ ↓ para elegir</div>`;
+    box.classList.add('on');
+  }
   function goTo(lat, lon, zoom, label) {
     map.setView([lat, lon], zoom || 13);
     lyr.poi.clearLayers();
@@ -152,16 +180,18 @@
   }
   function initSearch() {
     $('qGo').onclick = doSearch;
+    $('q').addEventListener('input', suggest);
+    $('q').addEventListener('focus', () => { if (sItems.length && $('q').value.trim().length >= 3) $('qRes').classList.add('on'); });
     $('q').addEventListener('keydown', e => {
       const box = $('qRes');
       if (e.key === 'Enter') { e.preventDefault(); if (sSel >= 0 && sItems[sSel]) pickRes(sSel); else doSearch(); }
-      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!sItems.length) return; e.preventDefault(); sSel = (sSel + (e.key === 'ArrowDown' ? 1 : -1) + sItems.length) % sItems.length; [...box.children].forEach((d, i) => d.classList.toggle('sel', i === sSel)); }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!sItems.length) return; e.preventDefault(); sSel = (sSel + (e.key === 'ArrowDown' ? 1 : -1) + sItems.length) % sItems.length; [...box.querySelectorAll('[data-i]')].forEach((d, i) => d.classList.toggle('sel', i === sSel)); }
       else if (e.key === 'Escape') box.classList.remove('on');
     });
     $('qRes').onclick = e => { const d = e.target.closest('[data-i]'); if (d) pickRes(+d.dataset.i); };
     document.addEventListener('click', e => { if (!e.target.closest('.search')) $('qRes').classList.remove('on'); });
   }
-  function pickRes(i) { const r = sItems[i]; $('qRes').classList.remove('on'); $('q').value = r.name; goTo(r.lat, r.lon, 14, r.name); }
+  function pickRes(i) { const r = sItems[i]; if (!r) return; clearTimeout(sugT); $('qRes').classList.remove('on'); $('q').value = r.coord ? $('q').value : r.name; goTo(r.lat, r.lon, 14, r.coord ? r.detail : r.name); }
 
   /* =============== punto de salida =============== */
   let clickMode = null; // 'outlet' | 'sub' | 'rect1' | 'rect2'
